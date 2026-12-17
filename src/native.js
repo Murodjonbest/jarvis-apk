@@ -79,7 +79,52 @@
     return h;
   }
   const VISION = { gemini: null, groq: ['meta-llama/llama-4-scout-17b-16e-instruct', 'meta-llama/llama-4-maverick-17b-128e-instruct'], openrouter: ['google/gemma-3-27b-it:free', 'openrouter/free'], nvidia: ['meta/llama-4-maverick-17b-128e-instruct'], claude: null };
-  async function chat({ id, messages, tools, tier, vision }) {
+  // Groq bepul tarifi (~8000 token/daqiqa): savolga mos 12 ta vositani qisqa tavsif bilan qoldiramiz
+  function groqTools(tools, messages) {
+    const lastUser = [...messages].reverse().find(x => x.role === 'user');
+    const q = String(lastUser && (typeof lastUser.content === 'string' ? lastUser.content : JSON.stringify(lastUser.content)) || '').toLowerCase();
+    const words = q.split(/[^a-z0-9'ʻ‘ʼ]+/i).filter(w => w.length > 2).map(w => w.slice(0, 5));
+    const CORE = /calculate|search|remember|memory|reminder|eslatma|weather|time|open_|home_pc/i;
+    const scored = tools.map(t => { const f = t.function || {}; const hay = (f.name + ' ' + (f.description || '')).toLowerCase(); let s = CORE.test(f.name) ? 2 : 0; for (const w of words) if (hay.includes(w)) s++; return { t, s }; });
+    const keep = scored.sort((a, b) => b.s - a.s).slice(0, 12).map(x => x.t);
+    const slim = s => { if (Array.isArray(s)) return s.map(slim); if (!s || typeof s !== 'object') return s; const o = {}; for (const k in s) { if (k === 'description') continue; o[k] = slim(s[k]); } return o; };
+    return keep.map(t => ({ type: 'function', function: { name: t.function.name, description: String(t.function.description || '').slice(0, 140), parameters: slim(t.function.parameters) } }));
+  }
+  /* ---------- oqimli javob (SSE): so'zlar kelishi bilan ko'rsatiladi ---------- */
+  const STREAMABLE = { groq: 1, gemini: 1, openrouter: 1, cerebras: 1 }, noStream = {};
+  async function sseRead(resp, onDelta, ctl, firstMs) {
+    const ct = (resp.headers.get('content-type') || '').toLowerCase();
+    if (!/event-stream/.test(ct)) { const j = JSON.parse(await resp.text()); const m = j.choices && j.choices[0] && j.choices[0].message; if (m && m.content) onDelta(m.content); return m; }
+    const rd = resp.body.getReader(), dec = new TextDecoder();
+    let buf = '', content = '', got = false; const tcs = [];
+    const ft = setTimeout(() => { if (!got) ctl.abort(); }, firstMs);
+    try {
+      for (;;) {
+        const { done, value } = await rd.read(); if (done) break;
+        buf += dec.decode(value, { stream: true });
+        let i;
+        while ((i = buf.indexOf('\n')) >= 0) {
+          const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+          if (!line.startsWith('data:')) continue; const d = line.slice(5).trim(); if (!d || d === '[DONE]') continue;
+          let j; try { j = JSON.parse(d); } catch (e) { continue; }
+          if (j.error) throw new Error(String(j.error.message || JSON.stringify(j.error)).slice(0, 200));
+          const ch = j.choices && j.choices[0]; if (!ch) continue; const dl = ch.delta || {};
+          if (!got && (dl.content || dl.tool_calls || dl.reasoning || dl.reasoning_content)) { got = true; clearTimeout(ft); }
+          if (dl.content) { content += dl.content; onDelta(dl.content); }
+          if (dl.tool_calls) for (const t of dl.tool_calls) {
+            const k = typeof t.index === 'number' ? t.index : tcs.length;
+            const o = tcs[k] || (tcs[k] = { id: '', type: 'function', function: { name: '', arguments: '' } });
+            if (t.id) o.id = t.id; if (t.function) { if (t.function.name) o.function.name += t.function.name; if (t.function.arguments) o.function.arguments += t.function.arguments; }
+          }
+        }
+      }
+    } finally { clearTimeout(ft); }
+    const msg = { role: 'assistant', content };
+    const calls = tcs.filter(Boolean).map((t, k) => (t.id || (t.id = 'call_' + k + '_' + Date.now().toString(36)), t));
+    if (calls.length) msg.tool_calls = calls;
+    return msg;
+  }
+  async function chat({ id, messages, tools, tier, vision, onDelta }) {
     const cfg = loadCfg();
     let provs = cfg.providers.filter(p => p.enabled && p.key && p.models && p.models.length);
     if (vision) { provs = provs.filter(p => p.id in VISION).sort((a, b) => (a.id === 'gemini' ? -1 : 0) - (b.id === 'gemini' ? -1 : 0)); if (!provs.length) return { error: { code: 'no_keys', message: 'Rasmni tushunish uchun Google Gemini yoki Groq kaliti kerak (⚙ Sozlash).' } }; }
@@ -95,8 +140,40 @@
         if (tools && tools.length) { body.tools = tools; body.tool_choice = 'auto'; }
         // tezlik: oddiy savolga uzoq "o'ylash" shart emas (gpt-oss va Gemini)
         if (tier !== 'complex' && !noReason[ck] && (/gpt-oss/.test(m) || p.id === 'gemini')) body.reasoning_effort = 'low';
+        if (p.id === 'groq') {
+          body.max_tokens = Math.min(body.max_tokens, 1200);
+          if (body.tools && JSON.stringify(body).length > 22000) body.tools = groqTools(body.tools, messages);
+          if (JSON.stringify(body).length > 27000) { errors.push(`${p.name} ${m}: so'rov katta`); continue; }
+        }
+        // 1) oqimli yo'l — birinchi so'z ~0,3–1 s da chiqadi
+        if (onDelta && STREAMABLE[p.id] && !noStream[p.id]) {
+          const ctl = new AbortController(); const all = setTimeout(() => ctl.abort(), 90000);
+          const stopper = setInterval(() => { if (aborted.has(id)) ctl.abort(); }, 150);
+          let started = false;
+          try {
+            const sb = Object.assign({}, body, { stream: true });
+            let r = await fetch(p.base.replace(/\/$/, '') + '/chat/completions', { method: 'POST', headers: headers(p), body: JSON.stringify(sb), signal: ctl.signal });
+            if (!r.ok && r.status === 400 && sb.reasoning_effort) { const t0 = await r.text(); if (/reason/i.test(t0)) { noReason[ck] = 1; delete sb.reasoning_effort; delete body.reasoning_effort; r = await fetch(p.base.replace(/\/$/, '') + '/chat/completions', { method: 'POST', headers: headers(p), body: JSON.stringify(sb), signal: ctl.signal }); } else r = mkResp(400, {}, t0); }
+            if (!r.ok) {
+              const txt = await r.text(); const ra = parseInt(r.headers.get('retry-after') || '0', 10);
+              if (r.status === 429 || r.status >= 500) cooldown[ck] = Date.now() + Math.max(30, Math.min(600, ra || 60)) * 1000;
+              if (r.status === 401 || r.status === 403) cooldown[ck] = Date.now() + 10 * 60 * 1000;
+              errors.push(`${p.name} ${m}: ${r.status} ${txt.slice(0, 160)}`); continue;
+            }
+            started = true;
+            const msg = await sseRead(r, d => onDelta(d), ctl, tier === 'voice' ? 9000 : 20000);
+            if (!msg || (!msg.content && !msg.tool_calls)) { onDelta(null); errors.push(`${p.name} ${m}: bo'sh javob`); continue; }
+            if (typeof msg.content === 'string') msg.content = msg.content.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+            return { message: msg, provider: p.name, model: m, tried: errors, streamed: true };
+          } catch (err) {
+            try { onDelta(null); } catch (e) {}
+            if (aborted.has(id)) { aborted.delete(id); return { error: { code: 'aborted', message: 'to\'xtatildi' } }; }
+            if (!started && err.name !== 'AbortError') { noStream[p.id] = 1; logw('STREAM ' + p.id + ': ' + err.message); }  // CORS/tarmoq — oddiy yo'lga
+            else { cooldown[ck] = Date.now() + 30000; errors.push(`${p.name} ${m}: ${err.name === 'AbortError' ? 'javob kechikdi' : err.message}`); continue; }
+          } finally { clearTimeout(all); clearInterval(stopper); }
+        }
         try {
-          let r = await fetchT(p.base.replace(/\/$/, '') + '/chat/completions', { method: 'POST', headers: headers(p), body: JSON.stringify(body) }, 120000);
+          let r = await fetchT(p.base.replace(/\/$/, '') + '/chat/completions', { method: 'POST', headers: headers(p), body: JSON.stringify(body) }, tier === 'voice' ? 30000 : 75000);
           let txt = await r.text();
           if (!r.ok && r.status === 400 && body.reasoning_effort && /reason/i.test(txt)) { noReason[ck] = 1; delete body.reasoning_effort; r = await fetchT(p.base.replace(/\/$/, '') + '/chat/completions', { method: 'POST', headers: headers(p), body: JSON.stringify(body) }, 120000); txt = await r.text(); }
           if (!r.ok) {

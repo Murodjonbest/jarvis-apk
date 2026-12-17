@@ -6,7 +6,7 @@ import { OrbitControls } from './vendor/three/OrbitControls.js';
 const $=id=>document.getElementById(id);
 const E=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LS={g:(k,d)=>{try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},s:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
-const askJ=t=>{try{ask(t)}catch(e){}};
+const askJ=t=>{try{ask(t,{fast:true})}catch(e){}};
 
 /* =================== 1. TANA ATLASI =================== */
 const ORG={

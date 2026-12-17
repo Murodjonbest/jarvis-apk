@@ -2,6 +2,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('jarvisNative', {
   chat: (a) => ipcRenderer.invoke('llm:chat', a),
   abort: (id) => ipcRenderer.invoke('llm:abort', id),
+  onDelta: (cb) => ipcRenderer.on('llm:delta', (e, x) => cb(x)),
   models: (pid) => ipcRenderer.invoke('llm:models', pid),
   test: (pid) => ipcRenderer.invoke('llm:test', pid),
   stt: (data, mime) => ipcRenderer.invoke('stt', { data, mime }),

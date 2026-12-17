@@ -130,7 +130,7 @@ function info(lat,lon,name){const el=$('oInfo');el.hidden=false;$('oLat').textCo
     if(a==='x'){el.hidden=true;return}
     if(a==='sat'){satMap(lat,lon,place.name);return}
     if(a==='map'){const u=`https://www.google.com/maps/@${lat},${lon},12z/data=!3m1!1e3`;try{jarvisNative.open(u)}catch(x){window.open(u,'_blank')}return}
-    if(a==='about'){close();try{ask(`${lat.toFixed(4)}, ${lon.toFixed(4)} koordinatadagi joy${place.full?' ('+place.full+')':name!=='Tanlangan nuqta'?' ('+name+')':''} haqida qisqa ma'lumot ber: qaysi davlat va hudud, iqlimi, aholisi, iqtisodi, qiziqarli faktlar.`)}catch(x){}return}
+    if(a==='about'){close();try{ask(`${lat.toFixed(4)}, ${lon.toFixed(4)} koordinatadagi joy${place.full?' ('+place.full+')':name!=='Tanlangan nuqta'?' ('+name+')':''} haqida qisqa ma'lumot ber: qaysi davlat va hudud, iqlimi, aholisi, iqtisodi, qiziqarli faktlar.`,{fast:true})}catch(x){}return}
     if(a==='wx'){b.textContent='…';try{const r=await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code,wind_speed_10m&timezone=auto`)).json();
       b.textContent=`${Math.round(r.current.temperature_2m)}° · ${(window.WCODE||{})[r.current.weather_code]||''} · 💨${Math.round(r.current.wind_speed_10m)}`}catch(x){b.textContent='olinmadi'}}}}
 /* --- 🛰 Sun'iy yo'ldosh xaritasi (Google Earth kabi): ko'cha darajasigacha yaqinlashtirish, chegaralar va nomlar --- */
@@ -140,7 +140,7 @@ async function satMap(lat,lon,label){let w=$('oSatMap');
   if(!w){w=document.createElement('div');w.id='oSatMap';w.innerHTML=`<div class="sTop"><button data-s="x" class="sBack">← Yer shari</button><b id="sTitle">Xarita</b><div class="sSw"><button data-s="sat" class="on">🛰 Sun'iy yo'ldosh</button><button data-s="map">🗺 Xarita</button></div></div><div id="sMap"></div><div id="sInfo"></div>`;$('nfO').appendChild(w);
     w.addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(!b)return;const a=b.dataset.s;if(a==='x'){w.classList.remove('on');return}
       if((a==='sat'||a==='map')&&O.lf){w.querySelectorAll('.sSw button').forEach(x=>x.classList.toggle('on',x===b));O.lf.removeLayer(a==='sat'?O.lfMap:O.lfSat);O.lf.removeLayer(O.lfLbl);(a==='sat'?O.lfSat:O.lfMap).addTo(O.lf);if(a==='sat')O.lfLbl.addTo(O.lf)}
-      if(a==='about'&&O.lfP){const p=O.lfP;w.classList.remove('on');close();try{ask(`${p.lat.toFixed(5)}, ${p.lon.toFixed(5)} koordinatadagi joy (${p.full||p.name}) haqida qisqa ma'lumot ber: qaysi hudud, nima joylashgan, qiziqarli faktlar.`)}catch(x){}}})}
+      if(a==='about'&&O.lfP){const p=O.lfP;w.classList.remove('on');close();try{ask(`${p.lat.toFixed(5)}, ${p.lon.toFixed(5)} koordinatadagi joy (${p.full||p.name}) haqida qisqa ma'lumot ber: qaysi hudud, nima joylashgan, qiziqarli faktlar.`,{fast:true})}catch(x){}}})}
   w.classList.add('on');$('sTitle').textContent=label||'Xarita';
   try{await needLeaflet()}catch(e){$('sInfo').textContent='Xarita yuklanmadi: '+e.message;return}
   if(!O.lf){O.lf=L.map('sMap',{zoomControl:true,attributionControl:true,worldCopyJump:true});
@@ -258,7 +258,7 @@ function satInfo(k){const s=SATS.find(x=>x.k===k);if(!s)return;const el=$('oInfo
   el.innerHTML=`<b>${s.ic} ${E(s.n)}</b><small style="display:block;color:#cfeefc;margin:4px 0 6px;max-width:330px;line-height:1.35;font-size:13px;text-align:left">${E(s.t)}</small>
    ${row('Balandlik',(live?Math.round(O.iss.alt):s.alt).toLocaleString('ru-RU')+' km')}${row('Tezlik',(live?O.iss.v.toFixed(2):s.v)+' km/s')}${row('Yerni aylanish',s.per>3000?(s.per/1440).toFixed(1)+' kun':s.per>200?(s.per/60).toFixed(1)+' soat':s.per+' daqiqa')}${row("Orbita og'ishi",s.inc+'°')}
    ${live?row('Hozir ustida',`${O.iss.lat.toFixed(1)}°, ${O.iss.lon.toFixed(1)}° (jonli)`):''}<div><button data-i="ask">Batafsil</button><button data-i="x">✕</button></div>`;
-  el.onclick=e=>{const b=e.target.closest('[data-i]');if(!b)return;if(b.dataset.i==='x'){el.hidden=true;return}close();try{ask(`${s.n} haqida qiziqarli va sodda tushuntir: nima uchun kerak, qanday ishlaydi, qachon uchirilgan, qiziq faktlar.`)}catch(x){}}}
+  el.onclick=e=>{const b=e.target.closest('[data-i]');if(!b)return;if(b.dataset.i==='x'){el.hidden=true;return}close();try{ask(`${s.n} haqida qiziqarli va sodda tushuntir: nima uchun kerak, qanday ishlaydi, qachon uchirilgan, qiziq faktlar.`,{fast:true})}catch(x){}}}
 
 /* ===================== 🌬 SHAMOL OQIMI (Open-Meteo, jonli) ===================== */
 async function windOn(){if(!O.wind){O.wind={on:false,grid:null}}O.wind.on=true;const leg=$('oWindLeg')||(()=>{const d=document.createElement('div');d.id='oWindLeg';d.className='oWindLeg';$('nfO').appendChild(d);return d})();leg.hidden=false;leg.innerHTML='🌬 Shamol ma\'lumoti yuklanmoqda…';

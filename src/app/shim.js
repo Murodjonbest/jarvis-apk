@@ -23,7 +23,12 @@
       for(let step=0;step<20;step++){
         if(opts.signal&&opts.signal.aborted)throw Object.assign(new Error('aborted'),{name:'AbortError'});
         if(opts.onText&&step===0)opts.onText({text:'…',delta:''});
-        const r=await N.chat({id,messages:msgs,tools:step<11?tools:[],tier:opts.modelTier,vision});
+        // oqim: so'zlar kelishi bilan ko'rsatiladi (Claude'dagidek)
+        let stepText='';const onDelta=opts.onText?(d=>{if(d==null){stepText='';return}stepText+=d;
+          const vis=stepText.replace(/<think>[\s\S]*?(<\/think>|$)/g,'').replace(/^\s+/,'');if(vis)try{opts.onText({text:vis,delta:d,partial:true})}catch(e){}}):null;
+        const args={id,messages:msgs,tools:step<11?tools:[],tier:opts.modelTier,vision};
+        if(onDelta){if(window.JARVIS_MOBILE)args.onDelta=onDelta;else if(N.onDelta){if(!window.__jdl){window.__jdl={};N.onDelta(x=>{const f=window.__jdl[x.id];if(f)f(x.d)})}window.__jdl[id]=onDelta;args.stream=true}}
+        let r;try{r=await N.chat(args)}finally{if(window.__jdl)delete window.__jdl[id]}
         if(opts.signal&&opts.signal.aborted)throw Object.assign(new Error('aborted'),{name:'AbortError'});
         if(r.error)throw err(r.error.code,r.error.message);
         try{const el=document.getElementById('sTier');if(el)el.textContent=r.provider+' · '+r.model.split('/').pop();

@@ -90,7 +90,7 @@ function act(a,b){
   if(a==='cyc'){const [i,n,d,tl]=CYCLE[+b.dataset.k];document.querySelectorAll('.cN').forEach(x=>x.classList.toggle('on',x===b));
     $('hCycI').innerHTML=`<div class="aPanel" style="--c:${PAL[+b.dataset.k]}"><div class="aH">${+b.dataset.k+1}. ${E(n.toUpperCase())}</div><p class="hP2">${E(d)}</p><div class="aTags">${tl.map(x=>`<span>${E(x)}</span>`).join('')}</div>
       <button class="bAsk" data-h="cycask" data-k="${b.dataset.k}">✦ Shu bosqich uchun menga reja tuz</button></div>`;return}
-  if(a==='cycask'){const n=CYCLE[+b.dataset.k][1];close();try{ask(`Bir kishilik AI biznesimda “${n}” bosqichi uchun amaliy reja tuz: vazifalar, bepul/arzon vositalar, haftalik jadval, natijani o'lchash. Mening sohamni hisobga ol.`)}catch(e){}return}
+  if(a==='cycask'){const n=CYCLE[+b.dataset.k][1];close();try{ask(`Bir kishilik AI biznesimda “${n}” bosqichi uchun amaliy reja tuz: vazifalar, bepul/arzon vositalar, haftalik jadval, natijani o'lchash. Mening sohamni hisobga ol.`,{fast:true})}catch(e){}return}
   if(a==='say'&&H.J){try{speak(`${H.J.nom}. ${H.J.xulosa}`)}catch(e){}return}
   if(a==='copy'&&H.J){navigator.clipboard.writeText(md(H.J)).then(()=>toast('Nusxa olindi','AI MARKAZ'));return}
   if(a==='chat'&&H.J){const J=H.J;close();try{addMsg('j',md(J));S.history.push({role:'assistant',content:md(J)})}catch(e){}try{$('inp').value=`${J.nom} haqida yana: `;$('inp').focus()}catch(e){}return}}

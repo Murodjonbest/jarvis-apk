@@ -157,7 +157,7 @@ function fitAct(a,b){
   if(a==='fitn'){if(D.noise&&D.noise.k===b.dataset.k)noiseStop();else noise(b.dataset.k);return render()}
   if(a==='fitstop'){breathStop();noiseStop();return render()}
   if(a==='fitk'){const H=LS.g('nafis_vitals',[]);const last={};H.forEach(r=>Object.assign(last,r.v));close();
-    try{ask(`"${b.dataset.n}" mashg'uloti (daraja L${b.dataset.l}, ${b.dataset.m} daqiqa) uchun uyda bajariladigan bosqichma-bosqich reja tuz: isinish, mashqlar (nomi, takror/soniya, dam olish), yakuniy cho'zilish. Jadval qil. Mening oxirgi ko'rsatkichlarim: ${JSON.stringify(last)}. Ehtiyot choralarini qo'sh, tibbiy maslahat emasligini eslat.`)}catch(e){}}}
+    try{ask(`"${b.dataset.n}" mashg'uloti (daraja L${b.dataset.l}, ${b.dataset.m} daqiqa) uchun uyda bajariladigan bosqichma-bosqich reja tuz: isinish, mashqlar (nomi, takror/soniya, dam olish), yakuniy cho'zilish. Jadval qil. Mening oxirgi ko'rsatkichlarim: ${JSON.stringify(last)}. Ehtiyot choralarini qo'sh, tibbiy maslahat emasligini eslat.`,{fast:true})}catch(e){}}}
 document.addEventListener('change',e=>{if(e.target.id==='dWg'){LS.s('nafis_suv_goal',+e.target.value);render()}if(e.target.id==='dAge'){const v=+e.target.value;if(v>=10&&v<=99){LS.s('nafis_age',v);render()}}});
 
 /* --- Cyan glasses --- */
@@ -174,12 +174,12 @@ function act(a,b){
   if(a==='shotx'){b.closest('.dShot').remove();return}
   if(a==='shotsave'){const J=D.shot||{};if(J.zikr!=null){const Z=LS.g('nafis_zikr',{});const t=Z[today()]||(Z[today()]={total:0,by:{}});t.total=Math.max(t.total,+J.zikr);t.by['uzuk (iQibla)']=+J.zikr;LS.s('nafis_zikr',Z)}
     const v={...J};['ilova','sana','izoh','zikr'].forEach(k=>delete v[k]);const src=D.sel==='zikr'||D.sel==='cyan'?(/huawei/i.test(J.ilova||'')?'huawei':'gband'):D.sel;saveV(src,v);toast("Saqlandi — Tana atlasida ham ko'rinadi");render();return}
-  if(a==='ai'){const H=LS.g('nafis_vitals',[]).filter(r=>r.src===D.sel).slice(-10);close();try{ask(`Soatimdagi oxirgi ko'rsatkichlar: ${JSON.stringify(H.map(r=>({sana:new Date(r.at).toLocaleString('uz'),...r.v})))}. Umumiy me'yorlar bilan solishtirib, tendensiya, jadval va 5 ta amaliy tavsiya ber. Tashxis qo'yma, tibbiy maslahat emasligini eslat.`)}catch(e){}return}
+  if(a==='ai'){const H=LS.g('nafis_vitals',[]).filter(r=>r.src===D.sel).slice(-10);close();try{ask(`Soatimdagi oxirgi ko'rsatkichlar: ${JSON.stringify(H.map(r=>({sana:new Date(r.at).toLocaleString('uz'),...r.v})))}. Umumiy me'yorlar bilan solishtirib, tendensiya, jadval va 5 ta amaliy tavsiya ber. Tashxis qo'yma, tibbiy maslahat emasligini eslat.`,{fast:true})}catch(e){}return}
   if(a==='zplus')return zikrAdd();
   if(a.startsWith('fit'))return fitAct(a,b);
   if(a==='zreset'){const cur=LS.g('nafis_zikr_cur',{});cur.n=0;LS.s('nafis_zikr_cur',cur);return render()}
   if(a==='cfile')return pick('image/*,.txt,.srt,.vtt,.md',true,async fs=>{for(const f of fs){if(/^image\//.test(f.type)){cyanAdd(f.name,'img');close();window.nafisKo&&window.nafisKo.analyze(f,'umumiy');return}
-      const t=await f.text();cyanAdd(f.name,'txt');close();try{ask(`Ko'zoynak yozuvi (${f.name}) matni. O'zbek tiliga tarjima qil, qisqa xulosa va muhim nuqtalarni ajrat:\n\n${t.slice(0,15000)}`)}catch(e){}return}});
+      const t=await f.text();cyanAdd(f.name,'txt');close();try{ask(`Ko'zoynak yozuvi (${f.name}) matni. O'zbek tiliga tarjima qil, qisqa xulosa va muhim nuqtalarni ajrat:\n\n${t.slice(0,15000)}`,{fast:true})}catch(e){}return}});
   if(a==='tr')return translate();
   if(a==='trsay'){if(D.tr)try{speak(D.tr)}catch(e){}return}}
 function open(o){o=o||{};build();$('nfD').classList.add('on');if(o.device&&DEV.some(d=>d.k===o.device))D.sel=o.device;render()}
