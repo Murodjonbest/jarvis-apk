@@ -410,7 +410,7 @@ function walk(dir, q, out, depth) { if (depth > 5 || out.length >= 60) return; l
   for (const e of ents) { if (out.length >= 60) return; if (e.name.startsWith('.') || e.name === 'node_modules' || e.name === 'AppData') continue; const f = path.join(dir, e.name);
     if (e.name.toLowerCase().includes(q)) { let st = {}; try { st = fs.statSync(f); } catch (er) {} out.push({ path: f, dir: e.isDirectory(), size: st.size, modified: st.mtime }); }
     if (e.isDirectory()) walk(f, q, out, depth + 1); } }
-ipcMain.handle('pc', async (e, a) => {
+async function pcAct(a) {
   try {
     switch (a.action) {
       case 'open_app': { const n = String(a.name || '').toLowerCase().trim(); const target = APPS[n] || a.name;
@@ -430,8 +430,78 @@ ipcMain.handle('pc', async (e, a) => {
       default: return { error: 'Noma\'lum amal' };
     }
   } catch (err) { return { error: err.message }; }
-});
+}
+ipcMain.handle('pc', (e, a) => pcAct(a));
 
+
+
+/* ================= MASOFAVIY KIRISH: telefon → Google Drive → shu kompyuter =================
+   Telefondagi Jarvis "Jarvis masofaviy" papkasiga so'rov fayli qo'yadi; bu yerdagi Jarvis har 4 s da tekshirib,
+   bajaradi va javobni o'sha papkaga yozadi. Faqat sizning Google hisobingiz; PowerShell masofadan YO'Q. */
+const RELAY_NAME = 'Jarvis masofaviy'; let relayFid = null, relayBusy = false, relayBeat = 0;
+const REMOTE_F = () => path.join(app.getPath('userData'), 'remote.json');
+function remoteOn() { try { return JSON.parse(fs.readFileSync(REMOTE_F(), 'utf8')).on !== false; } catch (e) { return true; } }
+ipcMain.handle('remote:get', () => ({ on: remoteOn(), host: os.hostname(), last: relayBeat }));
+ipcMain.handle('remote:set', (e, on) => { fs.writeFileSync(REMOTE_F(), JSON.stringify({ on: !!on })); return { on: !!on }; });
+async function relayFolderD() {
+  if (relayFid) return relayFid;
+  const q = encodeURIComponent(`name = '${RELAY_NAME}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false`);
+  const j = await (await gfetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id)&pageSize=5`)).json();
+  if (j.files && j.files[0]) return (relayFid = j.files[0].id);
+  const c = await (await gfetch('https://www.googleapis.com/drive/v3/files?fields=id', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: RELAY_NAME, mimeType: 'application/vnd.google-apps.folder' }) })).json();
+  return (relayFid = c.id);
+}
+async function relayPut(fid, name, buf, mime, existingId) {
+  if (existingId) return (await gfetch(`https://www.googleapis.com/upload/drive/v3/files/${existingId}?uploadType=media&fields=id`, { method: 'PATCH', headers: { 'Content-Type': mime }, body: buf })).json();
+  const bd = 'jrv' + Date.now(); const head = Buffer.from(`--${bd}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name, parents: [fid] })}\r\n--${bd}\r\nContent-Type: ${mime}\r\n\r\n`);
+  const body = Buffer.concat([head, Buffer.isBuffer(buf) ? buf : Buffer.from(buf), Buffer.from(`\r\n--${bd}--\r\n`)]);
+  return (await gfetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,webViewLink,size', { method: 'POST', headers: { 'Content-Type': 'multipart/related; boundary=' + bd }, body })).json();
+}
+async function relayExec(req) {
+  const a = req.args || {}; const act = req.action;
+  if (act === 'status') { const inf = await pcAct({ action: 'system_info' }); return { ok: true, host: os.hostname(), info: inf }; }
+  if (act === 'find_files') { const r = await pcAct({ action: 'find_files', query: a.query, root: a.root }); if (!Array.isArray(r)) return r;
+    r.sort((x, y) => new Date(y.modified) - new Date(x.modified)); return { ok: true, count: r.length, files: r.slice(0, 25).map(f => ({ path: f.path, dir: f.dir, sizeKB: f.size ? Math.round(f.size / 1024) : 0, modified: f.modified })) }; }
+  if (act === 'list_dir') { const r = await pcAct({ action: 'list_dir', path: a.path }); return Array.isArray(r) ? { ok: true, path: a.path || os.homedir(), items: r.slice(0, 120) } : r; }
+  if (act === 'open_path') return pcAct({ action: 'open_path', path: a.path });
+  if (act === 'open_app') return pcAct({ action: 'open_app', name: a.name });
+  if (act === 'read_file') return pcAct({ action: 'read_file', path: a.path });
+  if (act === 'get_file') {
+    const st = fs.statSync(a.path); if (st.isDirectory()) return { error: 'Bu papka — ichidagi faylni tanlang' };
+    if (st.size > 40 * 1024 * 1024) return { error: `Fayl katta (${Math.round(st.size / 1048576)} MB). 40 MB gacha yuboriladi — kompyuterda ochishni so'rang.` };
+    const fid = await relayFolderD(); const ext = path.extname(a.path).toLowerCase();
+    const mime = { '.pdf': 'application/pdf', '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.txt': 'text/plain' }[ext] || 'application/octet-stream';
+    const up = await relayPut(fid, path.basename(a.path), fs.readFileSync(a.path), mime);
+    return { ok: true, file: { id: up.id, name: up.name || path.basename(a.path), link: up.webViewLink || ('https://drive.google.com/file/d/' + up.id + '/view'), sizeKB: Math.round(st.size / 1024) } };
+  }
+  if (act === 'screenshot') {
+    const d = eScreen.getPrimaryDisplay().size; const w = Math.min(1600, d.width);
+    const src = (await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: w, height: Math.round(w * d.height / d.width) } }))[0]; if (!src) return { error: 'ekran olinmadi' };
+    const up = await relayPut(await relayFolderD(), 'ekran-' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.jpg', src.thumbnail.toJPEG(82), 'image/jpeg');
+    return { ok: true, file: { id: up.id, name: up.name, link: up.webViewLink || ('https://drive.google.com/file/d/' + up.id + '/view') } };
+  }
+  return { error: 'Masofadan bu amal ruxsat etilmagan: ' + act };
+}
+async function relayTick() {
+  if (relayBusy || !remoteOn() || !readTok()) return; relayBusy = true;
+  try {
+    const fid = await relayFolderD();
+    const list = async q => ((await (await gfetch(`https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(`'${fid}' in parents and trashed = false and ` + q)}&fields=files(id,name,createdTime)&pageSize=20`)).json()).files || []);
+    if (Date.now() - relayBeat > 60000) {
+      const ex = await list(`name = 'jv-pc-status.json'`); await relayPut(fid, 'jv-pc-status.json', JSON.stringify({ host: os.hostname(), at: Date.now(), on: true }), 'application/json', ex[0] && ex[0].id); relayBeat = Date.now();
+    }
+    for (const f of await list(`name contains 'jv-req-'`)) {
+      let req = null; try { req = JSON.parse(await (await gfetch(`https://www.googleapis.com/drive/v3/files/${f.id}?alt=media`)).text()); } catch (e) {}
+      try { await gfetch(`https://www.googleapis.com/drive/v3/files/${f.id}`, { method: 'DELETE' }); } catch (e) {}
+      if (!req || !req.id || Date.now() - (req.at || 0) > 120000) continue;
+      let res; try { res = await relayExec(req); } catch (e) { res = { error: e.message }; }
+      await relayPut(fid, 'jv-res-' + req.id + '.json', JSON.stringify({ id: req.id, at: Date.now(), host: os.hostname(), result: res }), 'application/json');
+      try { new Notification({ title: 'Jarvis — telefondan so\'rov', body: (req.action || '') + (req.args && (req.args.query || req.args.path || req.args.name) ? ': ' + (req.args.query || req.args.path || req.args.name) : '') }).show(); } catch (e) {}
+    }
+  } catch (e) { if (!/offline|fetch failed/i.test(e.message)) logw && logw('RELAY: ' + e.message); }
+  finally { relayBusy = false; }
+}
+app.whenReady().then(() => setInterval(relayTick, 4000));
 
 /* ================= INTERNET: ob-havo, yangiliklar, sahifa, vikipediya ================= */
 const strip = s => String(s).replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#039;|&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\s+/g, ' ').trim();

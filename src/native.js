@@ -335,6 +335,41 @@
     } catch (err) { return { error: 'Parol noto\'g\'ri yoki ma\'lumot buzilgan' }; }
   }
 
+  /* ---------- MASOFAVIY KOMPYUTER: telefon → Google Drive → uydagi kompyuter (Jarvis yoqiq bo'lsa) ---------- */
+  const RELAY_NAME = 'Jarvis masofaviy'; let relayFid = null;
+  async function relayFolder() {
+    if (relayFid) return relayFid;
+    const q = encodeURIComponent(`name = '${RELAY_NAME}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false`);
+    const j = await (await gfetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id)&pageSize=5`)).json();
+    if (j.files && j.files[0]) return (relayFid = j.files[0].id);
+    const c = await (await gfetch('https://www.googleapis.com/drive/v3/files?fields=id', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: RELAY_NAME, mimeType: 'application/vnd.google-apps.folder' }) })).json();
+    return (relayFid = c.id);
+  }
+  async function pcRemote(inp) {
+    try {
+      if (!readTok()) return { error: 'Avval telefonda Google hisobiga kiring (⚙ Sozlash → Google) — kompyuterdagi bilan bir xil hisob.' };
+      const { action, ...args } = inp || {}; const fid = await relayFolder();
+      const list = async q => ((await (await gfetch(`https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(`'${fid}' in parents and trashed = false and ` + q)}&fields=files(id,name)&pageSize=5`)).json()).files || []);
+      const read = async id => JSON.parse(await (await gfetch(`https://www.googleapis.com/drive/v3/files/${id}?alt=media`)).text());
+      let st = null; try { const f = await list(`name = 'jv-pc-status.json'`); if (f[0]) st = await read(f[0].id); } catch (e) {}
+      if (!st || Date.now() - (st.at || 0) > 4 * 60 * 1000) {
+        const when = st && st.at ? new Date(st.at).toLocaleString('uz-UZ', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }) : null;
+        return { error: 'pc_offline', message: 'Uydagi kompyuter hozir ulanmagan' + (when ? ` (oxirgi marta ${when} da ko'ringan)` : '') + '. Kompyuter yoqiq, internetga ulangan va unda Jarvis ochiq (yoki tray\'da) bo\'lishi kerak.' };
+      }
+      const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+      const bd = 'jrv' + Date.now(); const meta = JSON.stringify({ name: 'jv-req-' + id + '.json', parents: [fid] });
+      await gfetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', { method: 'POST', headers: { 'Content-Type': 'multipart/related; boundary=' + bd },
+        body: `--${bd}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${bd}\r\nContent-Type: application/json\r\n\r\n${JSON.stringify({ id, action, args, at: Date.now() })}\r\n--${bd}--\r\n` });
+      const t0 = Date.now();
+      while (Date.now() - t0 < 60000) {
+        await new Promise(r => setTimeout(r, 1800));
+        const f = await list(`name = 'jv-res-${id}.json'`);
+        if (f[0]) { const res = await read(f[0].id); try { await gfetch(`https://www.googleapis.com/drive/v3/files/${f[0].id}`, { method: 'DELETE' }); } catch (e) {} return Object.assign({ host: res.host }, res.result || {}); }
+      }
+      return { error: 'timeout', message: 'Kompyuter 60 soniyada javob bermadi (u band yoki internet sekin bo\'lishi mumkin).' };
+    } catch (err) { return { error: err.message }; }
+  }
+
   /* ---------- Gemini tiniq ovozi ---------- */
   let ttsCool = 0;
   async function ttsGemini(text, voice) {
@@ -718,7 +753,7 @@
     gSetClient: A(({ clientId, clientSecret }) => { const c = gcfg(); if (/^JRV1:/.test((clientId || '').trim())) { try { const j = JSON.parse(b64d(clientId.trim().slice(5))); clientId = j.i; clientSecret = j.s; } catch (er) {} } if (clientId) c.clientId = clientId.trim(); if (clientSecret && !clientSecret.startsWith('••')) c.clientSecret = clientSecret.trim(); sgcfg(c); return true; }),
     gStatus: A(() => { const t = readTok(); const sc = (t && t.scope) || ''; const c = gcfg(); return { configured: !!(c.clientId && c.clientSecret), loggedIn: !!(t && t.refresh_token), email: t && t.email || '', gmail: /gmail/.test(sc), calendar: /calendar/.test(sc), drive: /auth\/drive/.test(sc) || (t && !t.scope) }; }),
     gLogin: A(gLogin), keysSync: A(keysSync), gLogout: A(() => { LS.set('gtok', null); return true; }), gPull: A(gPull), gPush: A(gPush),
-    ttsGemini: A(ttsGemini), ttsCfg: A(ttsCfg), secExport: A(secExport), secImport: A(secImport),
+    ttsGemini: A(ttsGemini), pcRemote: A(pcRemote), ttsCfg: A(ttsCfg), secExport: A(secExport), secImport: A(secImport),
     pc: A(pc), web: A(web), http: A(async x => { try { return await httpReq(x || {}); } catch (er) { return { error: er.message }; } }),
     openInApp: A(u => openExt(u)), ttsAzure: A(async ({ key, region, voice, text, rate }) => {
       try { const lang = (voice || 'uz-UZ-SardorNeural').split('-').slice(0, 2).join('-'); const pct = Math.round(((rate || 1) - 1) * 100);
