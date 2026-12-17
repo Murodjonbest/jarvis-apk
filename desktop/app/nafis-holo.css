@@ -1,0 +1,81 @@
+/* ============ JARVIS · 3D LABORATORIYA ============ */
+#nfX{--nf:#3fd2ff}
+#nfX .xModels{display:flex;gap:6px;padding:8px 16px 0;overflow-x:auto;scrollbar-width:none;flex:none}
+#nfX .xModels::-webkit-scrollbar{display:none}
+#nfX .xModels button{flex:none;display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.04);border:1px solid rgba(139,233,255,.2);color:#cfeeff;border-radius:999px;padding:6px 13px;font:600 13px Rajdhani,sans-serif;white-space:nowrap}
+#nfX .xModels button i{font-style:normal;font-size:15px}
+#nfX .xModels button.on{background:linear-gradient(90deg,rgba(63,210,255,.28),rgba(169,139,255,.25));border-color:var(--nf);color:#fff}
+#nfX .xMain{flex:1;min-height:0;display:grid;grid-template-columns:1fr 320px;gap:12px;padding:10px 16px 14px}
+#nfX .xStage{position:relative;border-radius:18px;overflow:hidden;border:1px solid rgba(139,233,255,.16);background:radial-gradient(ellipse at 50% 45%,rgba(20,70,110,.55),rgba(2,8,16,.2) 70%);min-height:0}
+#nfX #xCv{position:absolute;inset:0}#nfX #xCv canvas{display:block;touch-action:none}
+#nfX #xLbl{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#nfX .xTag{position:absolute;left:0;top:0;pointer-events:auto;cursor:pointer;display:flex;align-items:center;gap:5px;white-space:nowrap;font:600 11.5px Rajdhani,sans-serif;color:#e8fbff;background:rgba(3,14,24,.62);border:1px solid rgba(139,233,255,.25);border-radius:7px;padding:2px 7px;margin:-10px 0 0 8px;backdrop-filter:blur(3px);transition:opacity .2s}
+#nfX .xTag i{width:7px;height:7px;border-radius:50%;flex:none;box-shadow:0 0 6px currentColor}
+#nfX .xTag::before{content:'';position:absolute;left:-9px;top:50%;width:8px;height:1px;background:rgba(139,233,255,.6)}
+#nfX .xTag span{overflow:hidden;text-overflow:ellipsis;max-width:42vw}
+#nfX .xTag.l{margin:-10px 0 0 -8px;translate:-100% 0}#nfX .xTag.l::before{left:auto;right:-9px}
+#nfX .xTag.on{border-color:var(--nf);background:rgba(10,60,90,.85);font-size:13px;z-index:2;box-shadow:0 0 12px rgba(63,210,255,.4)}
+#nfX .xTitle{position:absolute;left:14px;top:12px;pointer-events:none}
+#nfX .xTitle b{display:block;font:600 13px Orbitron,sans-serif;letter-spacing:1.5px;color:#eafcff;text-shadow:0 0 10px rgba(63,210,255,.5)}
+#nfX .xTitle small{font:600 12px Rajdhani,sans-serif;color:#ff7a8a;letter-spacing:1px}
+#nfX .xLoad{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:10px;font:600 14px Rajdhani,sans-serif;letter-spacing:2px;color:#9fe9ff;background:rgba(2,8,16,.45)}
+#nfX .xLoad span{width:18px;height:18px;border-radius:50%;border:2px solid rgba(63,210,255,.3);border-top-color:var(--nf);animation:xSpin 1s linear infinite}
+@keyframes xSpin{to{transform:rotate(360deg)}}
+#nfX .xDock{position:absolute;left:10px;right:10px;bottom:10px;display:flex;flex-direction:column;gap:6px;padding:8px 10px;border-radius:14px;background:rgba(3,14,24,.72);border:1px solid rgba(139,233,255,.18);backdrop-filter:blur(6px)}
+#nfX .xRow{display:flex;align-items:center;gap:7px;min-width:0}
+#nfX .xRow[hidden]{display:none!important}
+#nfX .xL{font:700 11px Rajdhani,sans-serif;letter-spacing:1.5px;color:#7fb6cc;text-transform:uppercase;flex:none;min-width:58px}
+#nfX .xRow input[type=range]{flex:1;min-width:60px;accent-color:#3fd2ff}
+#nfX .xRow button,#nfX .xSeg button{flex:none;background:rgba(255,255,255,.05);border:1px solid rgba(139,233,255,.22);color:#d9f4ff;border-radius:9px;padding:5px 10px;font:600 13px Rajdhani,sans-serif}
+#nfX .xSeg{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
+#nfX .xSeg::-webkit-scrollbar{display:none}
+#nfX .xSeg button{min-width:36px}
+#nfX .xSeg button.on,#nfX .xRow button.on{background:rgba(63,210,255,.22);border-color:var(--nf);color:#fff}
+#nfX .xSide{min-height:0;overflow:auto;display:flex;flex-direction:column;gap:8px;scrollbar-width:thin}
+#nfX .xPh{display:flex;align-items:center;gap:6px;font:700 11px Rajdhani,sans-serif;letter-spacing:2px;color:#7fb6cc}
+#nfX .xPh span{color:#4f8aa3}
+#nfX .xPh button{margin-left:auto;background:none;border:1px solid rgba(139,233,255,.2);color:#9fdcf0;border-radius:8px;padding:3px 8px;font:600 11.5px Rajdhani,sans-serif;letter-spacing:.5px}
+#nfX .xParts{display:flex;flex-direction:column;gap:4px}
+#nfX .xP{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:10px;border:1px solid rgba(139,233,255,.1);background:rgba(255,255,255,.025);cursor:pointer;transition:.15s}
+#nfX .xP:hover{border-color:rgba(139,233,255,.35)}
+#nfX .xP.on{border-color:var(--nf);background:rgba(63,210,255,.12)}
+#nfX .xP.off{opacity:.45}
+#nfX .xP i{width:10px;height:10px;border-radius:3px;flex:none}
+#nfX .xP b{flex:1;font:600 13px Rajdhani,sans-serif;color:#e2f6ff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#nfX .xP em{font-style:normal;color:#ffcf6a;font-size:12px}
+#nfX .xP button{background:none;border:none;color:#9fdcf0;font-size:14px;padding:0 2px;width:26px}
+#nfX .xInfo{border:1px solid rgba(63,210,255,.45);border-radius:14px;padding:10px 12px;background:linear-gradient(160deg,rgba(10,50,78,.75),rgba(4,16,28,.8));box-shadow:0 0 18px rgba(63,210,255,.15)}
+#nfX .xIh{display:flex;align-items:center;gap:8px}
+#nfX .xIh i{width:12px;height:12px;border-radius:4px;flex:none}
+#nfX .xIh b{flex:1;font:700 15px Rajdhani,sans-serif;color:#fff;letter-spacing:.3px}
+#nfX .xIx{background:none;border:none;color:#9fdcf0;font-size:15px}
+#nfX .xInfo p{margin:7px 0 8px;font:500 13.5px/1.4 Rajdhani,sans-serif;color:#cfe9f5}
+#nfX .xVar{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-bottom:8px}
+#nfX .xVar span{font:700 11px Rajdhani,sans-serif;letter-spacing:1.5px;color:#ffcf6a;text-transform:uppercase}
+#nfX .xVar button{background:rgba(255,207,106,.06);border:1px solid rgba(255,207,106,.3);color:#ffe6ad;border-radius:999px;padding:4px 10px;font:600 12.5px Rajdhani,sans-serif}
+#nfX .xVar button.on{background:rgba(255,207,106,.22);border-color:#ffcf6a;color:#fff}
+#nfX .xAct{display:flex;flex-wrap:wrap;gap:5px}
+#nfX .xAct button{background:rgba(255,255,255,.05);border:1px solid rgba(139,233,255,.25);color:#d9f4ff;border-radius:9px;padding:5px 9px;font:600 12.5px Rajdhani,sans-serif}
+#nfX .xAct button.pri{background:linear-gradient(90deg,rgba(63,210,255,.3),rgba(169,139,255,.3));border-color:var(--nf);color:#fff}
+#nfX .xNote{font:500 11px Rajdhani,sans-serif;color:#5d8ea3;letter-spacing:.3px;margin-top:auto;padding-top:4px}
+
+/* ---- telefon ---- */
+@media (max-width:760px){
+  #nfX .xModels{padding:6px 10px 0}
+  #nfX .xModels button{padding:5px 10px;font-size:12.5px}
+  #nfX .xMain{display:flex;flex-direction:column;gap:6px;padding:6px 8px calc(8px + env(safe-area-inset-bottom))}
+  #nfX .xStage{flex:1;min-height:52vh;border-radius:14px}
+  #nfX .xSide{flex:none;max-height:31vh;gap:6px}
+  #nfX .xParts{flex-direction:row;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:5px;padding-bottom:2px}
+  #nfX .xParts::-webkit-scrollbar{display:none}
+  #nfX .xP{flex:none;max-width:190px;padding:5px 7px}
+  #nfX .xP b{font-size:12.5px}
+  #nfX .xDock{left:6px;right:6px;bottom:6px;padding:6px 8px;gap:5px}
+  #nfX .xL{min-width:0;font-size:10px;letter-spacing:1px}
+  #nfX .xRow button,#nfX .xSeg button{padding:5px 8px;font-size:12.5px}
+  #nfX .xTag{font-size:10.5px;padding:1px 6px}
+  #nfX .xInfo{padding:8px 10px}
+  #nfX .xInfo p{font-size:13px;margin:5px 0 6px}
+  #nfX .xNote{display:none}
+  #nfX .xTitle{left:10px;top:8px}#nfX .xTitle b{font-size:11px}
+}

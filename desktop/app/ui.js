@@ -54,7 +54,7 @@
     h += '<h4>ILOVALAR VA ASBOBLAR</h4><div class="grid">' + apps.map((b, i) => { const [ic, t] = splitLabel(b.textContent); return `<button class="app" data-a="${i}"><span class="i">${ic}</span>${esc(t)}</button>`; }).join('') + '</div>';
     const NF = [['👁', "Ko'z · Kamera", () => window.nafisKo && window.nafisKo.open()], ['🌍', 'Orbital 3D', () => window.nafisOrbit && window.nafisOrbit.open()], ['🧊', 'Material 3D', () => window.nafisOrbit && window.nafisOrbit.open({ mode: 'material' })],
       ['🧠', 'AI Markaz', () => window.nafisHub && window.nafisHub.open()], ['⌚', 'Qurilmalar', () => window.nafisDev && window.nafisDev.open()], ['🫀', 'Tana atlasi', () => window.nafisLab && window.nafisLab.body()],
-      ['⚛️', 'Elementlar', () => window.nafisLab && window.nafisLab.elements()], ['🎨', 'Launcher', () => window.nafisSkin && window.nafisSkin.openL()]].filter(x => /Ko'z/.test(x[1]) ? window.nafisKo : /Orbital|Material/.test(x[1]) ? window.nafisOrbit : /Markaz/.test(x[1]) ? window.nafisHub : /Qurilma/.test(x[1]) ? window.nafisDev : /Launcher/.test(x[1]) ? window.nafisSkin : window.nafisLab);
+      ['⚛️', 'Elementlar', () => window.nafisLab && window.nafisLab.elements()], ['🧬', '3D Laboratoriya', () => window.nafisHolo && window.nafisHolo.open()], ['🎨', 'Launcher', () => window.nafisSkin && window.nafisSkin.openL()]].filter(x => /Ko'z/.test(x[1]) ? window.nafisKo : /Orbital|Material/.test(x[1]) ? window.nafisOrbit : /Markaz/.test(x[1]) ? window.nafisHub : /Qurilma/.test(x[1]) ? window.nafisDev : /Launcher/.test(x[1]) ? window.nafisSkin : /Laboratoriya/.test(x[1]) ? window.nafisHolo : window.nafisLab);
     if (NF.length) h += '<h4>JARVIS PRO</h4><div class="grid">' + NF.map((x, i) => `<button class="app" data-n="${i}"><span class="i">${x[0]}</span>${esc(x[1])}</button>`).join('') + '</div>';
     sheet.innerHTML = h;
     sheet.onclick = e => {
@@ -131,8 +131,9 @@
   /* ---- telefonning "orqaga" tugmasi ---- */
   /* NAFIS to'liq oynalari (Tana, Ko'z, Orbital, AI Markaz, Qurilmalar, Elementlar, Launcher): yopish */
   function nfClose(w) {
-    const pop = w.querySelector('#bModal:not([hidden]), #oInfo:not([hidden]), #oSat.on');
-    if (pop) { if (pop.id === 'oSat') pop.classList.remove('on'); else pop.hidden = true; return true; }
+    const xi = w.querySelector('#xInfo:not([hidden]) [data-x2="desel"]'); if (xi) { xi.click(); return true; }
+    const pop = w.querySelector('#bModal:not([hidden]), #oInfo:not([hidden]), #oSatMap.on');
+    if (pop) { if (pop.id === 'oSatMap') pop.classList.remove('on'); else pop.hidden = true; return true; }
     const x = w.querySelector('.vTop button.x, button.x, .lX, [data-x]');
     if (x) x.click(); else w.classList.remove('on');
     if (w.classList.contains('on')) w.classList.remove('on');
