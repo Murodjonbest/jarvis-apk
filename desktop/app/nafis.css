@@ -149,3 +149,7 @@ body.mob:not(.desk) .nfGrid{grid-template-columns:repeat(2,1fr)}
   #nfHome .tools{margin-left:auto;gap:5px;flex:0 0 auto}
   #nfHome .nfIco,body.nfp #nfHome .nfIco{width:30px;height:30px;font-size:14px}
 }
+/* telefon: bosh ekran uzun bo'lsa — o'zi aylantiriladi (pastki qatordagi ilovalar ham ko'rinadi) */
+@media (max-width:900px){
+  body.mob #nfHome{flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding-bottom:18px}
+}

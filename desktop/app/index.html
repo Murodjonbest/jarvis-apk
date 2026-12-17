@@ -632,7 +632,7 @@ async function speak(text,o){
 }
 /* short beep (WebAudio; unlocked on the wake-button click) */
 let actx=null;
-function beep(f1=880,f2=1320){try{if(!actx)return;const o=actx.createOscillator(),g=actx.createGain();o.connect(g);g.connect(actx.destination);
+function beep(f1=880,f2=1320){try{if(!actx){try{actx=new (window.AudioContext||window.webkitAudioContext)()}catch(e){return}}try{actx.resume&&actx.resume()}catch(e){}const o=actx.createOscillator(),g=actx.createGain();o.connect(g);g.connect(actx.destination);
   o.frequency.setValueAtTime(f1,actx.currentTime);o.frequency.linearRampToValueAtTime(f2,actx.currentTime+.12);
   g.gain.setValueAtTime(.0001,actx.currentTime);g.gain.exponentialRampToValueAtTime(.25,actx.currentTime+.02);g.gain.exponentialRampToValueAtTime(.0001,actx.currentTime+.25);
   o.start();o.stop(actx.currentTime+.26)}catch(e){}}
@@ -1967,7 +1967,8 @@ TOOLS.push({name:'make_document',description:'Tayyor fayl (hujjat) yaratadi va f
 const WAKE_REPLY=['Labbay, ser! Nima xohlaysiz?','Labbay, ser. Nima ish qilay?','Eshitaman, ser. Nimani topib beray?','Labbay! Buyuring, ser.','Xizmatingizdaman, ser. Nima qilamiz?','Labbay, ser. Qanday yordam kerak?'];
 let lastWR=-1;
 window.wakeGreet=async function(){let i;do{i=Math.floor(Math.random()*WAKE_REPLY.length)}while(i===lastWR&&WAKE_REPLY.length>1);lastWR=i;const t=WAKE_REPLY[i];
-  wakeHint(t,true);W.muteUntil=Date.now()+15000;try{await speak(t)}catch(e){}W.muteUntil=Date.now()+350;return t};
+  // tezlik: ovozli salomlashuv o'rniga qisqa signal — buyruqni darhol tinglaymiz
+  wakeHint(t,true);try{beep(880,1320)}catch(e){}W.muteUntil=Date.now()+250;return t};
 
 
 /* ============ HUJJATLARNI ASL FORMATIDA TAHRIRLASH (Word/Excel), NAMUNALAR, EXCEL YARATISH, O'LCHOVLAR ============ */
