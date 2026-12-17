@@ -65,7 +65,7 @@
     // gap ichidagi pauzalar (1,4 s gacha) gapni bo'lmaydi, past ovoz kuchaytiriladi, 16 kHz WAV yuboriladi.
     const L={partial:[],final:[],state:[]};let st='idle',stream=null,ctx=null,proc=null,src=null,raf=0,speaking=false,silentSince=0,speechStart=0,lastFinal=0,noise=0.006,startedAt=0,busy=Promise.resolve();
     let SR=48000,pre=[],preLen=0,seg=[],segLen=0,voiced=0;
-    const PRE_S=0.6,SIL_MS=1400,MAX_S=45,MIN_VOICED_S=0.35;
+    const PRE_S=0.6,SIL_MS=800,MAX_S=45,MIN_VOICED_S=0.3;
     const emit=(k,v)=>L[k].forEach(f=>{try{f(v)}catch(e){}});
     const setState=(s,reason)=>{st=s;emit('state',{state:s,reason})};
     function showErr(m){try{if(typeof showToast==='function')showToast(m,'MIKROFON')}catch(e){}}
@@ -94,9 +94,9 @@
       else{pre.push(f);preLen+=f.length;while(preLen-pre[0].length>PRE_S*SR){preLen-=pre[0].length;pre.shift()}
         if(loud){speaking=true;speechStart=now;seg=pre;segLen=preLen;voiced=f.length;pre=[];preLen=0;silentSince=0;emit('partial',{text:'🎙 eshityapman…'})}}}
     function watch(){const now=Date.now();const wake=(typeof W!=='undefined'&&W&&W.on);
-      if(!wake&&!speaking&&lastFinal&&now-lastFinal>2600){api.stop();return}
+      if(!wake&&!speaking&&lastFinal&&now-lastFinal>450){api.stop();return}
       if(!wake&&!speaking&&!lastFinal&&now-startedAt>15000){api.stop();return}
-      raf=setTimeout(watch,120)}
+      raf=setTimeout(watch,60)}
     const api={
       start(){if(st==='listening')return Promise.resolve();startedAt=Date.now();lastFinal=0;pre=[];preLen=0;seg=[];segLen=0;voiced=0;speaking=false;noise=0.006;
         return navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}}).then(s=>{stream=s;ctx=new (window.AudioContext||window.webkitAudioContext)();SR=ctx.sampleRate;
@@ -285,7 +285,8 @@
   function play(buf){return new Promise(res=>{const s=T.ctx.createBufferSource();s.buffer=buf;s.playbackRate.value=T.rate;s.connect(T.ctx.destination);s.onended=res;T.src=s;s.start()})}
   function winSpeak(text){return new Promise(res=>{if(!('speechSynthesis' in window))return res();const u=new SpeechSynthesisUtterance(text);
     const vs=speechSynthesis.getVoices();u.voice=vs.find(v=>/^uz/i.test(v.lang))||vs.find(v=>/^(kk|tr)/i.test(v.lang))||vs.find(v=>/^ru/i.test(v.lang))||null;u.rate=T.rate;u.onend=u.onerror=res;speechSynthesis.speak(u);setTimeout(res,Math.min(120000,text.length*95/T.rate+3000))})}
-  function parts(text){const out=[];let cur='';(text.match(/[^.!?…]+[.!?…]*\s*/g)||[text]).forEach(p=>{if((cur+p).length>600&&cur){out.push(cur);cur=''}cur+=p});if(cur.trim())out.push(cur);return out}
+  // birinchi bo'lak qisqa (1 gap) — ovoz darhol boshlanadi; qolganlari u gapirib turganda tayyorlanadi
+  function parts(text){const out=[];let cur='';(text.match(/[^.!?…]+[.!?…]*\s*/g)||[text]).forEach(p=>{const lim=out.length?450:150;if((cur+p).length>lim&&cur){out.push(cur);cur=''}cur+=p});if(cur.trim())out.push(cur);return out}
   const tts={async speak(arg,o){const lines=typeof arg==='string'?[{text:arg,...(o||{})}]:arg;const text=lines.map(l=>l.text).join(' ').trim();if(!text)return;
       if(lines[0].rate)T.rate=lines[0].rate;const voice=VMAP[lines[0].voice]||lines[0].voice||'Charon';
       T.stopped=false;st('speaking');

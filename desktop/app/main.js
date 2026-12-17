@@ -50,7 +50,7 @@ function loadCfg() {
 }
 function rawCfg() { try { return JSON.parse(fs.readFileSync(CFG_FILE(), 'utf8')); } catch (e) { return {}; } }
 function saveCfg(c) { let raw = {}; try { raw = JSON.parse(fs.readFileSync(CFG_FILE(), 'utf8')); } catch (e) {} fs.mkdirSync(path.dirname(CFG_FILE()), { recursive: true }); fs.writeFileSync(CFG_FILE(), JSON.stringify({ ...raw, ...c }, null, 1)); }
-const cooldown = {};   // key: provider/model -> until ms
+const cooldown = {}, noReason = {};   // key: provider/model -> until ms
 
 async function online() { try { const r = await fetchT('https://www.google.com/generate_204', { method: 'GET' }, 5000); return r.status === 204 || r.ok; } catch (e) { return false; } }
 ipcMain.handle('net:check', () => online());
@@ -90,16 +90,16 @@ ipcMain.handle('llm:chat', async (e, { id, messages, tools, tier, vision }) => {
   for (const p of provs) {
     // Suhbatga yaramaydigan modellar (ovoz, tarjima, himoya, arabcha) ro'yxatdan chiqariladi
     const chatModels = p.models.filter(m => !/orpheus|whisper|tts|playai|guard|allam|distil-whisper|embed|moderation/i.test(m));
-    const models = vision && VISION[p.id] ? VISION[p.id] : chatModels;
+    const models = vision && VISION[p.id] ? VISION[p.id] : (tier === 'quick' || tier === 'voice') ? [...chatModels].reverse() : chatModels;
     for (const m of models) {
       if (aborted.has(id)) { aborted.delete(id); return { error: { code: 'aborted', message: 'to\'xtatildi' } }; }
       const ck = p.id + '/' + m;
       if (cooldown[ck] && cooldown[ck] > Date.now()) { errors.push(`${p.name} ${m}: kutishda`); continue; }
       attempts++;
-      const body = { model: m, messages, max_tokens: 4096 };
+      const body = { model: m, messages, max_tokens: tier === 'voice' ? 900 : 4096 };
       if (tools && tools.length) { body.tools = tools; body.tool_choice = 'auto'; }
       // Gemini: uzoq "o'ylash"ni qisqartirish — oddiy savolga tez javob
-      if (p.id === 'gemini' && tier !== 'complex') body.reasoning_effort = 'low';
+      if ((p.id === 'gemini' || /gpt-oss/.test(m)) && tier !== 'complex' && !noReason[ck]) body.reasoning_effort = 'low';
       // Groq bepul tarifida daqiqasiga ~8000 token chegarasi bor: katta so'rovni ixchamlash
       if (p.id === 'groq') {
         body.max_tokens = 1200; // Groq so'ralgan max_tokens'ni ham chegaraga qo'shib hisoblaydi
@@ -107,8 +107,9 @@ ipcMain.handle('llm:chat', async (e, { id, messages, tools, tier, vision }) => {
         if (JSON.stringify(body).length > 27000) { errors.push(`${p.name} ${m}: so'rov katta — o'tkazib yuborildi`); continue; }
       }
       try {
-        const r = await fetchT(p.base.replace(/\/$/, '') + '/chat/completions', { method: 'POST', headers: headers(p), body: JSON.stringify(body) }, 120000);
-        const txt = await r.text();
+        let r = await fetchT(p.base.replace(/\/$/, '') + '/chat/completions', { method: 'POST', headers: headers(p), body: JSON.stringify(body) }, 120000);
+        let txt = await r.text();
+        if (!r.ok && r.status === 400 && body.reasoning_effort && /reason/i.test(txt)) { noReason[ck] = 1; delete body.reasoning_effort; r = await fetchT(p.base.replace(/\/$/, '') + '/chat/completions', { method: 'POST', headers: headers(p), body: JSON.stringify(body) }, 120000); txt = await r.text(); }
         if (!r.ok) {
           const ra = parseInt(r.headers.get('retry-after') || '0', 10);
           if (r.status === 429 || r.status >= 500) cooldown[ck] = Date.now() + Math.max(30, Math.min(600, ra || 60)) * 1000;
@@ -162,7 +163,8 @@ ipcMain.handle('llm:test', async (e, pid) => {
 
 // Ovozni matnga: o'zbek tilini Gemini eng yaxshi taniydi — kalit bo'lsa birinchi u; bo'lmasa (yoki band bo'lsa) Groq Whisper
 const STT_PROMPT = "Bu audioda o'zbek (lotin yozuvida) yoki rus tilida ovozli yordamchi Jarvis'ga berilgan buyruq yoki savol bor. Aytilgan gapni AYNAN, to'liq va to'g'ri imlo bilan yozib ber: o'zbekcha bo'lsa o'zbek lotin yozuvida (o', g', sh, ch, ng, ʼ belgilari bilan), ruscha bo'lsa ruscha. Tez-tez uchraydigan so'zlar: Jarvis, dalolatnoma, nazorat o'lchovi, smeta, MTT, MFY, tuman, viloyat, Telegram, Gmail, Drive, eslatma, Loyiha, Blender. Raqamlarni raqam bilan yoz. Hech qanday izoh, tarjima yoki qo'shimcha so'z yozma. Gap bo'lmasa yoki faqat shovqin bo'lsa — bo'sh qoldir.", WHISPER_PROMPT = "Jarvis, assalomu alaykum. Dalolatnoma, nazorat o'lchovi, smeta, MTT, MFY, Sirdaryo, Guliston, Yangiyer, Xovos, Boyovut. Eslatma qo'y, xabar yoz, Telegram, Gmail.";
-function sttModel(gm) { const l = gm.models || []; return l.find(m => /flash/.test(m) && !/lite|image|tts|live|audio|thinking/i.test(m)) || l.find(m => !/image|tts|live/i.test(m)) || 'gemini-flash-latest'; }
+// ovoz uchun eng tezi: Flash-Lite (o'ylashsiz)
+function sttModel(gm) { const l = gm.models || []; return l.find(m => /flash-lite/.test(m)) || l.find(m => /flash/.test(m) && !/image|tts|live|audio|thinking/i.test(m)) || 'gemini-flash-lite-latest'; }
 async function geminiStt(key, model, data, mime) {
   const mk = thin => JSON.stringify({ contents: [{ parts: [{ inlineData: { mimeType: (mime || 'audio/wav').split(';')[0], data: Buffer.from(data).toString('base64') } }, { text: STT_PROMPT }] }], generationConfig: Object.assign({ temperature: 0 }, thin ? { thinkingConfig: { thinkingBudget: 0 } } : {}) });
   for (const thin of [true, false]) {

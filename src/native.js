@@ -71,7 +71,7 @@
   }
   function saveCfg(c) { const r = raw(); saveRaw({ ...r, ...c }); }
   const persistProv = c => saveCfg({ providers: c.providers.map(({ id, key, enabled, models }) => ({ id, key, enabled, models })), sttLang: c.sttLang, order: c.providers.map(p => p.id) });
-  const cooldown = {}, aborted = new Set();
+  const cooldown = {}, aborted = new Set(), noReason = {};
   function headers(p) {
     const h = { 'Content-Type': 'application/json' }; if (p.key) h.Authorization = 'Bearer ' + p.key;
     if (p.id === 'openrouter') { h['HTTP-Referer'] = 'https://jarvis.local'; h['X-Title'] = 'Jarvis Android'; }
@@ -86,16 +86,19 @@
     if (!provs.length) return { error: { code: 'no_keys', message: 'Hech qanday model sozlanmagan. "⚙ Modellar" oynasida kamida bitta bepul API kalit kiriting (Gemini yoki Groq).' } };
     const errors = []; let netErrs = 0;
     for (const p of provs) {
-      const models = vision && VISION[p.id] ? VISION[p.id] : tier === 'quick' ? [...p.models].reverse() : p.models;
+      const models = vision && VISION[p.id] ? VISION[p.id] : (tier === 'quick' || tier === 'voice') ? [...p.models].reverse() : p.models;
       for (const m of models) {
         if (aborted.has(id)) { aborted.delete(id); return { error: { code: 'aborted', message: 'to\'xtatildi' } }; }
         const ck = p.id + '/' + m;
         if (cooldown[ck] && cooldown[ck] > Date.now()) { errors.push(`${p.name} ${m}: kutishda`); continue; }
-        const body = { model: m, messages, max_tokens: 4096 };
+        const body = { model: m, messages, max_tokens: tier === 'voice' ? 900 : 4096 };
         if (tools && tools.length) { body.tools = tools; body.tool_choice = 'auto'; }
+        // tezlik: oddiy savolga uzoq "o'ylash" shart emas (gpt-oss va Gemini)
+        if (tier !== 'complex' && !noReason[ck] && (/gpt-oss/.test(m) || p.id === 'gemini')) body.reasoning_effort = 'low';
         try {
-          const r = await fetchT(p.base.replace(/\/$/, '') + '/chat/completions', { method: 'POST', headers: headers(p), body: JSON.stringify(body) }, 120000);
-          const txt = await r.text();
+          let r = await fetchT(p.base.replace(/\/$/, '') + '/chat/completions', { method: 'POST', headers: headers(p), body: JSON.stringify(body) }, 120000);
+          let txt = await r.text();
+          if (!r.ok && r.status === 400 && body.reasoning_effort && /reason/i.test(txt)) { noReason[ck] = 1; delete body.reasoning_effort; r = await fetchT(p.base.replace(/\/$/, '') + '/chat/completions', { method: 'POST', headers: headers(p), body: JSON.stringify(body) }, 120000); txt = await r.text(); }
           if (!r.ok) {
             const ra = parseInt(r.headers.get('retry-after') || '0', 10);
             if (r.status === 429 || r.status >= 500) cooldown[ck] = Date.now() + Math.max(30, Math.min(600, ra || 60)) * 1000;
@@ -158,7 +161,8 @@
   }
   // O'zbek tilini Gemini eng yaxshi taniydi — kalit bo'lsa birinchi u; bo'lmasa (yoki band bo'lsa) Groq Whisper
   const STT_PROMPT = "Bu audioda o'zbek (lotin yozuvida) yoki rus tilida ovozli yordamchi Jarvis'ga berilgan buyruq yoki savol bor. Aytilgan gapni AYNAN, to'liq va to'g'ri imlo bilan yozib ber: o'zbekcha bo'lsa o'zbek lotin yozuvida (o', g', sh, ch, ng, ʼ belgilari bilan), ruscha bo'lsa ruscha. Tez-tez uchraydigan so'zlar: Jarvis, dalolatnoma, nazorat o'lchovi, smeta, MTT, MFY, tuman, viloyat, Telegram, Gmail, Drive, eslatma, Loyiha, Blender. Raqamlarni raqam bilan yoz. Hech qanday izoh, tarjima yoki qo'shimcha so'z yozma. Gap bo'lmasa yoki faqat shovqin bo'lsa — bo'sh qoldir.", WHISPER_PROMPT = "Jarvis, assalomu alaykum. Dalolatnoma, nazorat o'lchovi, smeta, MTT, MFY, Sirdaryo, Guliston, Yangiyer, Xovos, Boyovut. Eslatma qo'y, xabar yoz, Telegram, Gmail.";
-  function sttModel(gm) { const l = gm.models || []; return l.find(m => /flash/.test(m) && !/lite|image|tts|live|audio|thinking/i.test(m)) || l.find(m => !/image|tts|live/i.test(m)) || 'gemini-flash-latest'; }
+  // ovoz uchun eng tezi: Flash-Lite (o'ylashsiz)
+  function sttModel(gm) { const l = gm.models || []; return l.find(m => /flash-lite/.test(m)) || l.find(m => /flash/.test(m) && !/image|tts|live|audio|thinking/i.test(m)) || 'gemini-flash-lite-latest'; }
   async function geminiStt(key, model, bytes, mime) {
     const mk = thin => JSON.stringify({ contents: [{ parts: [{ inlineData: { mimeType: (mime || 'audio/wav').split(';')[0], data: bytesToB64(bytes) } }, { text: STT_PROMPT }] }], generationConfig: Object.assign({ temperature: 0 }, thin ? { thinkingConfig: { thinkingBudget: 0 } } : {}) });
     for (const thin of [true, false]) {
