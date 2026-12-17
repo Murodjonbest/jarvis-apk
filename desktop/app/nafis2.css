@@ -199,16 +199,23 @@ body.mob:not(.desk) .vMain,body.mob:not(.desk) .vBottom{grid-template-columns:1f
 }
 
 /* ===== 🛰 Orbital: sun'iy yo'ldosh xaritasi ===== */
-#oSat{position:absolute;inset:0;z-index:30;display:none;flex-direction:column;background:#02070e}
-#oSat.on{display:flex}
-#oSat .sTop{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid rgba(139,233,255,.15);flex-wrap:wrap}
-#oSat .sTop b{flex:1;min-width:0;font:700 14px Rajdhani,sans-serif;color:#eafcff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#oSat .sTop button{background:rgba(255,255,255,.05);border:1px solid rgba(139,233,255,.25);color:#e2f6ff;border-radius:10px;padding:6px 10px;font:700 13px Rajdhani,sans-serif;cursor:pointer}
-#oSat .sTop button.on,#oSat .sBack{background:rgba(63,210,255,.18);border-color:#3fd2ff}
-#oSat .sSw{display:flex;gap:6px}
+#oSatMap{position:absolute;inset:0;z-index:30;display:none;flex-direction:column;background:#02070e}
+#oSatMap.on{display:flex}
+#oSatMap .sTop{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid rgba(139,233,255,.15);flex-wrap:wrap}
+#oSatMap .sTop b{flex:1;min-width:0;font:700 14px Rajdhani,sans-serif;color:#eafcff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#oSatMap .sTop button{background:rgba(255,255,255,.05);border:1px solid rgba(139,233,255,.25);color:#e2f6ff;border-radius:10px;padding:6px 10px;font:700 13px Rajdhani,sans-serif;cursor:pointer}
+#oSatMap .sTop button.on,#oSatMap .sBack{background:rgba(63,210,255,.18);border-color:#3fd2ff}
+#oSatMap .sSw{display:flex;gap:6px}
 #sMap{flex:1;min-height:0;background:#0b1622}
 #sInfo{padding:8px 12px 12px;border-top:1px solid rgba(139,233,255,.15);font:500 13.5px Rajdhani,sans-serif;color:#cfeefc;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
 #sInfo b{color:#fff;font-size:15px;width:100%}#sInfo span{color:#8fb9cc}
 #sInfo button{background:linear-gradient(90deg,rgba(63,210,255,.3),rgba(169,139,255,.3));border:1px solid #3fd2ff;color:#fff;border-radius:10px;padding:6px 12px;font:700 13px Rajdhani,sans-serif}
 .oInfo button.pri{background:linear-gradient(90deg,rgba(63,210,255,.35),rgba(169,139,255,.35));border-color:#3fd2ff;color:#fff}
 @media (max-width:700px){.oInfo{max-width:calc(100vw - 24px)}.oInfo div{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}}
+/* Orbital: bosiladigan jism yorliqlari va shamol ko'rsatkichi */
+.oLbl .sl{pointer-events:auto;cursor:pointer;background:rgba(3,14,24,.55);border:1px solid rgba(139,233,255,.25);border-radius:8px;padding:1px 7px;font-size:12.5px;color:#dff6ff}
+.oLbl .sl:active{background:rgba(63,210,255,.3)}
+.oWindLeg{position:absolute;left:50%;transform:translateX(-50%);top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);z-index:6;background:rgba(3,14,24,.86);border:1px solid rgba(139,233,255,.3);border-radius:12px;padding:8px 12px;font:600 13px Rajdhani,sans-serif;color:#dff6ff;display:flex;flex-direction:column;gap:4px;align-items:center;max-width:calc(100vw - 24px);pointer-events:none}
+.oWindLeg .sc{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:center;font-size:12px}.oWindLeg .sc i{display:inline-block;width:14px;height:4px;border-radius:2px}
+.oWindLeg small{color:#8fb9cc;font-size:11.5px;text-align:center}
+.oInfo{max-height:70vh;overflow:auto}

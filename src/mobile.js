@@ -131,8 +131,8 @@
   /* ---- telefonning "orqaga" tugmasi ---- */
   /* NAFIS to'liq oynalari (Tana, Ko'z, Orbital, AI Markaz, Qurilmalar, Elementlar, Launcher): yopish */
   function nfClose(w) {
-    const pop = w.querySelector('#bModal:not([hidden]), #oInfo:not([hidden]), #oSat.on');
-    if (pop) { if (pop.id === 'oSat') pop.classList.remove('on'); else pop.hidden = true; return true; }
+    const pop = w.querySelector('#bModal:not([hidden]), #oInfo:not([hidden]), #oSatMap.on');
+    if (pop) { if (pop.id === 'oSatMap') pop.classList.remove('on'); else pop.hidden = true; return true; }
     const x = w.querySelector('.vTop button.x, button.x, .lX, [data-x]');
     if (x) x.click(); else w.classList.remove('on');
     if (w.classList.contains('on')) w.classList.remove('on');
