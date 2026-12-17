@@ -67,6 +67,17 @@ async function fetchT(url, opts, ms) {
 const aborted = new Set();
 ipcMain.handle('llm:abort', (e, id) => { aborted.add(id); });
 
+// Groq uchun: oxirgi savolga mos vositalarni tanlab, tavsiflarini qisqartiramiz (bepul tarif ~8000 token/daqiqa)
+function groqTools(tools, messages) {
+  const lastUser = [...messages].reverse().find(x => x.role === 'user');
+  const q = String(lastUser && (typeof lastUser.content === 'string' ? lastUser.content : JSON.stringify(lastUser.content)) || '').toLowerCase();
+  const words = q.split(/[^a-z0-9'ʻ‘ʼ]+/i).filter(w => w.length > 2).map(w => w.slice(0, 5));
+  const CORE = /calculate|search|remember|memory|reminder|eslatma|weather|time|open_/i;
+  const scored = tools.map(t => { const f = t.function || {}; const hay = (f.name + ' ' + (f.description || '')).toLowerCase(); let s = CORE.test(f.name) ? 2 : 0; for (const w of words) if (hay.includes(w)) s++; return { t, s }; });
+  const keep = scored.sort((a, b) => b.s - a.s).slice(0, 12).map(x => x.t);
+  const slim = s => { if (Array.isArray(s)) return s.map(slim); if (!s || typeof s !== 'object') return s; const o = {}; for (const k in s) { if (k === 'description') continue; o[k] = slim(s[k]); } return o; };
+  return keep.map(t => ({ type: 'function', function: { name: t.function.name, description: String(t.function.description || '').slice(0, 140), parameters: slim(t.function.parameters) } }));
+}
 const VISION = { gemini: null, groq: ['meta-llama/llama-4-scout-17b-16e-instruct', 'meta-llama/llama-4-maverick-17b-128e-instruct'], openrouter: ['google/gemma-3-27b-it:free', 'openrouter/free'], nvidia: ['meta/llama-4-maverick-17b-128e-instruct'], claude: null };
 ipcMain.handle('llm:chat', async (e, { id, messages, tools, tier, vision }) => {
   const cfg = loadCfg();
@@ -77,7 +88,9 @@ ipcMain.handle('llm:chat', async (e, { id, messages, tools, tier, vision }) => {
   if (!provs.length) return { error: { code: 'no_keys', message: 'Hech qanday model sozlanmagan. "⚙ Modellar" oynasida kamida bitta bepul API kalit kiriting.' } };
   const errors = [];
   for (const p of provs) {
-    const models = vision && VISION[p.id] ? VISION[p.id] : tier === 'quick' ? [...p.models].reverse() : p.models;
+    // Suhbatga yaramaydigan modellar (ovoz, tarjima, himoya, arabcha) ro'yxatdan chiqariladi
+    const chatModels = p.models.filter(m => !/orpheus|whisper|tts|playai|guard|allam|distil-whisper|embed|moderation/i.test(m));
+    const models = vision && VISION[p.id] ? VISION[p.id] : chatModels;
     for (const m of models) {
       if (aborted.has(id)) { aborted.delete(id); return { error: { code: 'aborted', message: 'to\'xtatildi' } }; }
       const ck = p.id + '/' + m;
@@ -85,6 +98,14 @@ ipcMain.handle('llm:chat', async (e, { id, messages, tools, tier, vision }) => {
       attempts++;
       const body = { model: m, messages, max_tokens: 4096 };
       if (tools && tools.length) { body.tools = tools; body.tool_choice = 'auto'; }
+      // Gemini: uzoq "o'ylash"ni qisqartirish — oddiy savolga tez javob
+      if (p.id === 'gemini' && tier !== 'complex') body.reasoning_effort = 'low';
+      // Groq bepul tarifida daqiqasiga ~8000 token chegarasi bor: katta so'rovni ixchamlash
+      if (p.id === 'groq') {
+        body.max_tokens = 1200; // Groq so'ralgan max_tokens'ni ham chegaraga qo'shib hisoblaydi
+        if (body.tools && JSON.stringify(body).length > 22000) body.tools = groqTools(body.tools, messages);
+        if (JSON.stringify(body).length > 27000) { errors.push(`${p.name} ${m}: so'rov katta — o'tkazib yuborildi`); continue; }
+      }
       try {
         const r = await fetchT(p.base.replace(/\/$/, '') + '/chat/completions', { method: 'POST', headers: headers(p), body: JSON.stringify(body) }, 120000);
         const txt = await r.text();
@@ -983,6 +1004,12 @@ function createWindow() {
   MAINWIN = win;
   win.on('close', e => { if (!app.__quitting) { e.preventDefault(); win.hide(); if (!trayTipShown) { trayTipShown = true; try { new Notification({ title: 'JARVIS fonda ishlayapti', body: '"Jarvis" deb chaqiring yoki pastdagi belgini bosing. To\'liq chiqish — belgi ustida o\'ng tugma → Chiqish.' }).show(); } catch (er) {} } } });
   makeTray();
+  // NAFIS: Web Bluetooth (soat/uzuk puls datchigi) — Chromium filtrlagan birinchi qurilmani tanlaydi
+  { let btCb = null, btT = null, btTo = null;
+    win.webContents.on('select-bluetooth-device', (e, list, cb) => { e.preventDefault();
+      if (btCb !== cb) { btCb = cb; clearTimeout(btTo); btTo = setTimeout(() => { if (btCb === cb) { btCb = null; try { cb(''); } catch (er) {} } }, 20000); }
+      if (list && list.length) { clearTimeout(btT); btT = setTimeout(() => { if (btCb !== cb) return; btCb = null; clearTimeout(btTo); const d = list.find(x => x.deviceName) || list[0]; try { cb(d.deviceId); } catch (er) {} }, 1200); } });
+    try { ipcMain.on('nafis:bt-cancel', () => { if (btCb) { const c = btCb; btCb = null; try { c(''); } catch (er) {} } }); } catch (er) {} }
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e, url) => { if (url.startsWith('jarvis:')) return; e.preventDefault(); if (url.startsWith('file:')) { try { const { fileURLToPath } = require('url'); win.webContents.send('drop:path', fileURLToPath(url)); } catch (er) {} return; } shell.openExternal(url); });
   win.webContents.on('did-finish-load', () => { BOOT.ok = 0; clearTimeout(BOOT.t); BOOT.t = setTimeout(() => { if (!BOOT.ok) ustaSafe('Jarvis 40 soniyada ishga tushmadi'); }, 40000); });
@@ -1185,10 +1212,25 @@ async function voiceUp() {
   VC.ready = (async () => {
     const edge = process.env.JARVIS_EDGE || edgeExe(); if (!edge) return { ok: false, error: 'edge_not_found' };
     const st = await oqiServer(); const prof = path.join(app.getPath('userData'), 'jarvis-voice-edge');
+    const VURL = `http://127.0.0.1:${st.port}/voice.html?k=${st.token}`, VPORT = 47813;
+    // Avval ochiq qolgan ovoz oynasini qayta ishlatamiz (har safar yangi Edge ochib, 15–30 s kutmaslik uchun)
+    const reuse = async () => {
+      let l; try { l = await (await fetchT(`http://127.0.0.1:${VPORT}/json`, {}, 1500)).json(); } catch (e) { return false; }
+      const pages = l.filter(t => t.type === 'page'); const tgt = pages.find(t => /voice\.html/.test(t.url)) || pages[0]; if (!tgt) return false;
+      const ok = await new Promise(res => { let ws; try { ws = new WebSocket(tgt.webSocketDebuggerUrl); } catch (e) { return res(false); } ws.onopen = () => { VC.ws = ws; res(true); }; ws.onerror = () => res(false); ws.onclose = () => { if (VC.ws === ws) VC.ws = null; };
+        ws.onmessage = ev => { try { const m = JSON.parse(ev.data); const p = m.id && VC.pend[m.id]; if (p) { delete VC.pend[m.id]; m.error ? p.rej(new Error(m.error.message)) : p.res(m.result); } } catch (e) {} }; setTimeout(() => res(false), 4000); });
+      if (!ok) return false;
+      // ortiqcha bo'sh oynalarni yopamiz, kerakli sahifani yangi kalit bilan yuklaymiz
+      for (const t of pages) if (t.id !== tgt.id) { try { await fetchT(`http://127.0.0.1:${VPORT}/json/close/${t.id}`, {}, 1500); } catch (e) {} }
+      if (tgt.url !== VURL) { try { await vcSend('Page.navigate', { url: VURL }); } catch (e) {} }
+      for (let i = 0; i < 40; i++) { try { if (await vcEval('typeof window.jvSay', 3000) === 'function') return true; } catch (e) {} await new Promise(r => setTimeout(r, 200)); }
+      return false;
+    };
+    if (typeof WebSocket !== 'undefined' && await reuse()) return { ok: true, mode: 'cdp' };
     const portFile = path.join(prof, 'DevToolsActivePort'); try { fs.unlinkSync(portFile); } catch (e) {}
     try { if (VC.proc) VC.proc.kill(); } catch (e) {}
     try {
-      VC.proc = require('child_process').spawn(edge, ['--app=' + `http://127.0.0.1:${st.port}/voice.html?k=${st.token}`, '--user-data-dir=' + prof, '--remote-debugging-port=0', '--remote-allow-origins=*', '--no-first-run', '--no-default-browser-check', '--disable-features=msEdgeSidebarV2,msHubApps,msUndersideButton', '--window-size=360,180', '--window-position=0,0', '--autoplay-policy=no-user-gesture-required', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', ...(process.env.JARVIS_EDGE_ARGS ? process.env.JARVIS_EDGE_ARGS.split(' ') : [])], { stdio: 'ignore' });
+      VC.proc = require('child_process').spawn(edge, ['--app=' + VURL, '--user-data-dir=' + prof, '--remote-debugging-port=' + VPORT, '--remote-allow-origins=*', '--no-first-run', '--no-default-browser-check', '--disable-features=msEdgeSidebarV2,msHubApps,msUndersideButton', '--window-size=360,180', '--window-position=0,0', '--autoplay-policy=no-user-gesture-required', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', ...(process.env.JARVIS_EDGE_ARGS ? process.env.JARVIS_EDGE_ARGS.split(' ') : [])], { stdio: 'ignore' });
     } catch (err) { logw('VOICE spawn: ' + err.message); return { ok: false, error: 'edge_start_failed: ' + err.message }; }
     VC.proc.on('error', err => logw('VOICE proc: ' + err.message));
     VC.proc.on('exit', () => { VC.proc = null; try { VC.ws && VC.ws.close(); } catch (e) {} VC.ws = null; });
@@ -1224,7 +1266,9 @@ ipcMain.handle('voice:say', async (e, { text, voice, rate } = {}) => {
     return await p;
   } catch (err) { return { error: String(err.message || err) }; }
 });
-ipcMain.handle('voice:stop', async () => { try { if (VC.ws && VC.ws.readyState === 1) await vcEval('window.jvStop()', 3000); } catch (e) {}
+ipcMain.handle('voice:stop', async () => { let viaCdp = false; try { if (VC.ws && VC.ws.readyState === 1) { await vcEval('window.jvStop()', 3000); viaCdp = true; } } catch (e) {}
+  // CDP orqali to'xtatilgan bo'lsa, kechikib keladigan "stop" signalini yubormaymiz — u keyingi gapni kesib qo'yardi
+  if (OQI && viaCdp) { const V = OQI.V; V.q = []; Object.keys(V.done).forEach(id => { const cb = V.done[id]; delete V.done[id]; cb({ ok: false, stopped: true }); }); return true; }
   if (OQI) { const V = OQI.V; V.q = []; Object.keys(V.done).forEach(id => { const cb = V.done[id]; delete V.done[id]; cb({ ok: false, stopped: true }); }); V.cw.splice(0).forEach(f => f({ stop: true })); } return true; });
 ipcMain.handle('voice:list', async () => { try { const up = await voiceUp(); if (up.ok && up.mode === 'cdp') VC.voices = await vcEval('window.jvVoices()', 8000) || VC.voices; else if (up.ok) VC.voices = OQI.V.voices || []; else return { error: up.error }; } catch (e) {} return VC.voices || []; });
 app.on('will-quit', () => { try { VC.proc && VC.proc.kill(); } catch (e) {} });

@@ -1,0 +1,60 @@
+/* NAFIS PRO — yagona dizayn tizimi (oxirida yuklanadi, oldingi uslublarni tartibga soladi) */
+:root{
+  --p-font:"Segoe UI Variable Text","Segoe UI",Inter,system-ui,sans-serif;
+  --p-disp:"Segoe UI Variable Display","Segoe UI",Inter,system-ui,sans-serif;
+  --p-line:rgba(150,220,255,.12);--p-line2:rgba(150,220,255,.22);
+  --p-glass:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.015));
+  --p-shadow:0 1px 0 rgba(255,255,255,.05) inset,0 10px 30px -12px rgba(0,0,0,.6);
+  --p-r:16px;--p-ease:cubic-bezier(.2,.7,.2,1)
+}
+body.nfp{font-family:var(--p-font);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+.nfp-ic{display:block;flex:none}
+
+/* ---- Yon menyu ---- */
+body.nfp #mNav button{position:relative;border-radius:14px;transition:background .2s var(--p-ease),color .2s;font:600 11px/1.2 var(--p-font);letter-spacing:.2px;color:rgba(200,225,240,.62)}
+body.nfp #mNav button .i{display:flex;align-items:center;justify-content:center;width:38px;height:30px;margin:0 auto 3px;border-radius:10px;color:rgba(190,225,245,.72);transition:.2s var(--p-ease);font-size:0}
+body.nfp #mNav button:hover{color:#eaf8ff;background:rgba(255,255,255,.03)}
+body.nfp #mNav button:hover .i{color:#eaf8ff;transform:translateY(-1px)}
+body.nfp #mNav button.on{color:#fff;background:linear-gradient(180deg,rgba(63,210,255,.14),rgba(63,210,255,.05));box-shadow:inset 0 0 0 1px rgba(63,210,255,.28)}
+body.nfp #mNav button.on .i{color:var(--nf,#3fd2ff);filter:drop-shadow(0 0 6px rgba(63,210,255,.55))}
+body.nfp #mNav button.on::before{content:"";position:absolute;left:-6px;top:22%;bottom:22%;width:3px;border-radius:3px;background:var(--nf,#3fd2ff);box-shadow:0 0 10px var(--nf,#3fd2ff)}
+
+/* ---- Bosh ekran ---- */
+body.nfp #nfGreet{font:300 44px/1.1 var(--p-disp);letter-spacing:-.6px;color:#eef9ff}
+body.nfp #nfHome.compact #nfGreet{font-size:20px}body.nfp.mob:not(.desk) #nfGreet{font-size:30px}
+body.nfp #nfGreet i,body.nfp #nfGreet em,body.nfp #nfGreet b{font:inherit;font-style:normal;font-weight:500;background:linear-gradient(90deg,#8be9ff,#3fd2ff 50%,#9d8bff);-webkit-background-clip:text;background-clip:text;color:transparent}
+body.nfp #nfSub{font:600 11px var(--p-font);letter-spacing:2.6px}
+body.nfp #nfHome .nfHud{font:600 12px var(--p-font);letter-spacing:.3px;align-items:center}
+body.nfp #nfHome .nfHud span{display:inline-flex;align-items:center;gap:6px}
+body.nfp #nfHome .nfIco{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:11px;border:1px solid var(--p-line);background:var(--p-glass);color:#cfeefc;transition:.2s var(--p-ease)}
+body.nfp #nfHome .nfIco:hover{border-color:var(--p-line2);color:#fff;transform:translateY(-1px)}
+
+body.nfp .nfCard{border-radius:var(--p-r);border:1px solid var(--p-line);background:var(--p-glass);box-shadow:var(--p-shadow);backdrop-filter:blur(14px);transition:transform .25s var(--p-ease),border-color .25s}
+body.nfp .nfCard:hover{transform:translateY(-2px);border-color:var(--p-line2)}
+body.nfp .nfCard .h{font:600 10.5px var(--p-font);letter-spacing:1.6px}
+body.nfp .nfCard .v{font:300 28px/1.15 var(--p-disp);letter-spacing:-.3px}
+body.nfp .nfCard .v small{font:500 12px var(--p-font);margin-left:5px;color:#8fb3c6}
+body.nfp .nfCard .s{font:400 12.5px/1.4 var(--p-font)}
+body.nfp .nfMeter{height:3px;border-radius:3px;background:rgba(255,255,255,.06);overflow:hidden}
+
+body.nfp .nfQ{border-radius:var(--p-r);border:1px solid var(--p-line);background:var(--p-glass);font:600 12px/1.25 var(--p-font);color:#d9eef8;padding:12px 4px 10px;gap:8px;transition:transform .2s var(--p-ease),border-color .2s,background .2s}
+body.nfp .nfQ span{display:flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:12px;color:var(--nf2,#8be9ff);background:radial-gradient(circle at 30% 25%,rgba(139,233,255,.22),rgba(63,210,255,.05) 70%);box-shadow:inset 0 0 0 1px rgba(139,233,255,.18);font-size:0;filter:none}
+body.nfp .nfQ:hover{transform:translateY(-2px);border-color:var(--p-line2);background:linear-gradient(180deg,rgba(63,210,255,.09),rgba(255,255,255,.015))}
+body.nfp .nfQ:hover span{color:#fff;box-shadow:inset 0 0 0 1px rgba(139,233,255,.4),0 0 16px rgba(63,210,255,.25)}
+body.nfp .nfQ:active{transform:translateY(0) scale(.98)}
+body.nfp .nfTip{border-radius:14px}
+body.nfp .nfTip .t{font:italic 400 13.5px var(--p-font)}
+body.nfp .nfTip .k,body.nfp .nfTip .n{font-family:var(--p-font)}
+
+/* ---- Kirish maydoni va tugmalar ---- */
+body.nfp textarea,body.nfp input[type=text]{font-family:var(--p-font)}
+body.nfp :focus-visible{outline:2px solid rgba(63,210,255,.55);outline-offset:2px}
+body.nfp ::-webkit-scrollbar{width:10px;height:10px}
+body.nfp ::-webkit-scrollbar-thumb{background:rgba(150,220,255,.14);border-radius:10px;border:3px solid transparent;background-clip:padding-box}
+body.nfp ::-webkit-scrollbar-thumb:hover{background:rgba(150,220,255,.28);background-clip:padding-box}
+
+/* ---- Oynalar (AI Markaz, Atlas, Qurilmalar) ---- */
+body.nfp .nfFull .vTop{font-family:var(--p-font)}
+body.nfp .nfFull .vTabs button{font:600 12px var(--p-font);letter-spacing:.2px;border-radius:10px}
+
+@media (prefers-reduced-motion:reduce){body.nfp *{transition:none !important;animation-duration:.01ms !important}}
