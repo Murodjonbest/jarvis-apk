@@ -119,14 +119,42 @@ function pin(lat,lon,label,color,temp){if(temp){O.pins.filter(p=>p.temp).forEach
   O.earth.add(g);O.pins.push({g,ring,label,lat,lon,temp});return g}
 function flyTo(lat,lon,dist){const tgt=ll2v(lat,lon,1).normalize().multiplyScalar(dist||2.2);const from=O.cam.position.clone();const t0=performance.now();O.ctl.autoRotate=false;$('oSpin').classList.remove('on');
   const step=t=>{const k=Math.min(1,(t-t0)/1400),e=k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;O.cam.position.copy(from.clone().lerp(tgt,e).normalize().multiplyScalar(from.length()+(tgt.length()-from.length())*e));if(k<1)requestAnimationFrame(step)};requestAnimationFrame(step)}
+// joy nomi (davlat, viloyat, tuman, shahar) — OpenStreetMap Nominatim
+async function placeName(lat,lon,zoom){try{const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}&zoom=${zoom||10}&accept-language=uz,ru,en`,{headers:{'Accept':'application/json'}});const j=await r.json();
+  if(!j||j.error)return{name:'Ochiq dengiz / okean',full:''};const a=j.address||{};
+  const loc=a.village||a.town||a.city||a.hamlet||a.suburb||a.municipality||'',dist=a.county||a.district||a.city_district||'',reg=a.state||a.region||a.province||'',cty=a.country||'';
+  const parts=[loc,dist,reg,cty].filter((x,i,arr)=>x&&arr.indexOf(x)===i);return{name:parts.slice(0,2).join(', ')||cty||j.name||'Noma\'lum joy',full:parts.join(', '),country:cty,region:reg}}
+ catch(e){return{name:'Joy nomi olinmadi (internet?)',full:''}}}
 function info(lat,lon,name){const el=$('oInfo');el.hidden=false;$('oLat').textContent=dms(lat,'N','S');$('oLon').textContent=dms(lon,'E','W');
-  el.innerHTML=`<b>${E(name)}</b><span>${lat.toFixed(4)}, ${lon.toFixed(4)}</span><div><button data-i="about">Bu joy haqida</button><button data-i="wx">Ob-havo</button><button data-i="map">Xaritada</button><button data-i="x">✕</button></div>`;
+  let place={name:name,full:''};
+  el.innerHTML=`<b id="oPN">${E(name)}</b><small id="oPF" style="display:block;color:#9fd6ea;margin:2px 0 4px;font-size:12.5px">${name==='Tanlangan nuqta'?'joy aniqlanmoqda…':''}</small><span>${lat.toFixed(4)}, ${lon.toFixed(4)}</span><div><button data-i="sat" class="pri">🛰 Yaqinlashtirish</button><button data-i="about">Bu joy haqida</button><button data-i="wx">Ob-havo</button><button data-i="map">Google Maps</button><button data-i="x">✕</button></div>`;
+  if(name==='Tanlangan nuqta')placeName(lat,lon,10).then(p=>{place=p;if($('oPN'))$('oPN').textContent=p.name;if($('oPF'))$('oPF').textContent=p.full&&p.full!==p.name?p.full:''});
   el.onclick=async e=>{const b=e.target.closest('[data-i]');if(!b)return;const a=b.dataset.i;
     if(a==='x'){el.hidden=true;return}
-    if(a==='map'){const u=`https://www.google.com/maps/@${lat},${lon},10z`;try{jarvisNative.open(u)}catch(x){window.open(u,'_blank')}return}
-    if(a==='about'){close();try{ask(`${lat.toFixed(4)}, ${lon.toFixed(4)} koordinatadagi joy (${name}) haqida qisqa ma'lumot ber: qaysi davlat/hudud, iqlimi, aholisi, qiziqarli faktlar.`)}catch(x){}return}
+    if(a==='sat'){satMap(lat,lon,place.name);return}
+    if(a==='map'){const u=`https://www.google.com/maps/@${lat},${lon},12z/data=!3m1!1e3`;try{jarvisNative.open(u)}catch(x){window.open(u,'_blank')}return}
+    if(a==='about'){close();try{ask(`${lat.toFixed(4)}, ${lon.toFixed(4)} koordinatadagi joy${place.full?' ('+place.full+')':name!=='Tanlangan nuqta'?' ('+name+')':''} haqida qisqa ma'lumot ber: qaysi davlat va hudud, iqlimi, aholisi, iqtisodi, qiziqarli faktlar.`)}catch(x){}return}
     if(a==='wx'){b.textContent='…';try{const r=await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code,wind_speed_10m&timezone=auto`)).json();
       b.textContent=`${Math.round(r.current.temperature_2m)}° · ${(window.WCODE||{})[r.current.weather_code]||''} · 💨${Math.round(r.current.wind_speed_10m)}`}catch(x){b.textContent='olinmadi'}}}}
+/* --- 🛰 Sun'iy yo'ldosh xaritasi (Google Earth kabi): ko'cha darajasigacha yaqinlashtirish, chegaralar va nomlar --- */
+function needLeaflet(){if(window.L&&L.map)return Promise.resolve();return new Promise((ok,no)=>{if(!document.querySelector('link[data-lf]')){const l=document.createElement('link');l.rel='stylesheet';l.href='vendor/leaflet/leaflet.css';l.dataset.lf=1;document.head.appendChild(l)}
+  const sc=document.createElement('script');sc.src='vendor/leaflet/leaflet.js';sc.onload=()=>ok();sc.onerror=()=>no(new Error('xarita yuklanmadi'));document.head.appendChild(sc)})}
+async function satMap(lat,lon,label){let w=$('oSat');
+  if(!w){w=document.createElement('div');w.id='oSat';w.innerHTML=`<div class="sTop"><button data-s="x" class="sBack">← Yer shari</button><b id="sTitle">Xarita</b><div class="sSw"><button data-s="sat" class="on">🛰 Sun'iy yo'ldosh</button><button data-s="map">🗺 Xarita</button></div></div><div id="sMap"></div><div id="sInfo"></div>`;$('nfO').appendChild(w);
+    w.addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(!b)return;const a=b.dataset.s;if(a==='x'){w.classList.remove('on');return}
+      if((a==='sat'||a==='map')&&O.lf){w.querySelectorAll('.sSw button').forEach(x=>x.classList.toggle('on',x===b));O.lf.removeLayer(a==='sat'?O.lfMap:O.lfSat);O.lf.removeLayer(O.lfLbl);(a==='sat'?O.lfSat:O.lfMap).addTo(O.lf);if(a==='sat')O.lfLbl.addTo(O.lf)}
+      if(a==='about'&&O.lfP){const p=O.lfP;w.classList.remove('on');close();try{ask(`${p.lat.toFixed(5)}, ${p.lon.toFixed(5)} koordinatadagi joy (${p.full||p.name}) haqida qisqa ma'lumot ber: qaysi hudud, nima joylashgan, qiziqarli faktlar.`)}catch(x){}}})}
+  w.classList.add('on');$('sTitle').textContent=label||'Xarita';
+  try{await needLeaflet()}catch(e){$('sInfo').textContent='Xarita yuklanmadi: '+e.message;return}
+  if(!O.lf){O.lf=L.map('sMap',{zoomControl:true,attributionControl:true,worldCopyJump:true});
+    O.lfSat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tasvir © Esri, Maxar, Earthstar Geographics'});
+    O.lfLbl=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Chegaralar © Esri'});
+    O.lfMap=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'});
+    O.lfSat.addTo(O.lf);O.lfLbl.addTo(O.lf);O.lfMk=L.circleMarker([lat,lon],{radius:9,color:'#ffb547',weight:3,fillColor:'#ffb547',fillOpacity:.35}).addTo(O.lf);
+    O.lf.on('click',async ev=>{const p=ev.latlng;O.lfMk.setLatLng(p);$('sInfo').innerHTML='📍 aniqlanmoqda…';const z=O.lf.getZoom();const r=await placeName(p.lat,p.lng,Math.min(18,Math.max(8,z)));
+      O.lfP={lat:p.lat,lon:p.lng,name:r.name,full:r.full};$('sInfo').innerHTML=`<b>📍 ${E(r.full||r.name)}</b><span>${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}</span><button data-s="about">Bu joy haqida</button>`})}
+  O.lfMk.setLatLng([lat,lon]);O.lf.setView([lat,lon],label&&/dengiz|okean/i.test(label)?5:11);setTimeout(()=>O.lf.invalidateSize(),60);
+  O.lfP={lat,lon,name:label,full:label};$('sInfo').innerHTML=`<b>📍 ${E(label||'')}</b><span>Barmoq bilan yaqinlashtiring · istalgan joyni bosing — nomi chiqadi</span>`}
 async function geocode(q){const r=await (await fetch('https://geocoding-api.open-meteo.com/v1/search?count=1&language=en&name='+encodeURIComponent(q))).json();const g=r&&r.results&&r.results[0];if(!g)throw new Error('topilmadi');return g}
 
 /* --- material --- */

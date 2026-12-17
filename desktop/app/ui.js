@@ -129,7 +129,22 @@
   if (inp) { inp.placeholder = 'Xabar yozing…'; inp.addEventListener('input', () => { inp.style.height = 'auto'; inp.style.height = Math.min(inp.scrollHeight, innerHeight * 0.3) + 'px'; hasT(); }); setInterval(hasT, 500); }
 
   /* ---- telefonning "orqaga" tugmasi ---- */
+  /* NAFIS to'liq oynalari (Tana, Ko'z, Orbital, AI Markaz, Qurilmalar, Elementlar, Launcher): yopish */
+  function nfClose(w) {
+    const pop = w.querySelector('#bModal:not([hidden]), #oInfo:not([hidden]), #oSat.on');
+    if (pop) { if (pop.id === 'oSat') pop.classList.remove('on'); else pop.hidden = true; return true; }
+    const x = w.querySelector('.vTop button.x, button.x, .lX, [data-x]');
+    if (x) x.click(); else w.classList.remove('on');
+    if (w.classList.contains('on')) w.classList.remove('on');
+    return true;
+  }
+  function nfTop() { return [...document.querySelectorAll('.nfFull.on')].filter(w => getComputedStyle(w).display !== 'none').pop(); }
+  // har bir NAFIS oynasiga "← Orqaga" tugmasi (telefonda ko'rinadi)
+  function addBack() { document.querySelectorAll('.nfFull .vT').forEach(t => { if (t.querySelector('.nfBack')) return; const b = document.createElement('button'); b.className = 'nfBack'; b.textContent = '← Orqaga';
+    b.onclick = e => { e.stopPropagation(); const w = t.closest('.nfFull'); if (w) { const x = w.querySelector('.vTop button.x, button.x, [data-x]'); if (x) x.click(); else w.classList.remove('on'); w.classList.remove('on'); } }; t.insertBefore(b, t.firstChild); }); }
+  new MutationObserver(addBack).observe(document.body, { childList: true }); addBack();
   window.mobBack = function () {
+    const nw = nfTop(); if (nw) return nfClose(nw);
     const nf = $('notiqFrame'); if (nf) { nf.remove(); return true; }
     const md = $('modal'); if (md && getComputedStyle(md).display !== 'none') { const n = $('mNo'); if (n) n.click(); return true; }
     if (sheet.classList.contains('open')) { closeSheet(); return true; }

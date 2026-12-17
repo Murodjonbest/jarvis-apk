@@ -37,7 +37,7 @@ if (!html.includes('</body>')) throw new Error('body yopilishi topilmadi');
 // NAFIS qatlami (kompyuter versiyasidan): bosh ekran, temalar, Ko'z, 3D tana atlasi, Orbital Yer, AI markaz, qurilmalar
 const DA = 'desktop/app'; const NAF = fs.readdirSync(DA).filter(f => /^nafis.*\.(js|css)$/.test(f));
 for (const f of NAF) fs.copyFileSync(DA + '/' + f, W + '/' + f);
-for (const d of ['vendor/three', 'vendor/earth', 'vendor/tf', 'models']) if (fs.existsSync(DA + '/' + d)) fs.cpSync(DA + '/' + d, W + '/' + d, { recursive: true });
+for (const d of ['vendor/three', 'vendor/earth', 'vendor/tf', 'vendor/leaflet', 'models']) if (fs.existsSync(DA + '/' + d)) fs.cpSync(DA + '/' + d, W + '/' + d, { recursive: true });
 const dh = fs.readFileSync(DA + '/index.html', 'utf8'); const nm = dh.match(/<link rel="stylesheet" href="nafis\.css">[\s\S]*?(?=<\/body>)/);
 if (!nm) throw new Error('NAFIS teglari topilmadi');
 html = html.replace(/<\/body>(?![\s\S]*<\/body>)/, '<script src="mobile.js"></script>' + nm[0] + '</body>');

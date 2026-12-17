@@ -161,7 +161,13 @@ function sel(k,part){const o=ORG[k];if(!o)return;B.sel=k;if((k==='skelet'||k==='
     <p>${E(o.t)}</p>${part?`<div class="aH">TANLANGAN QISM</div><p class="bPart">${E(part)}</p>`:''}${orgVit(k)}<div class="aH">FAKTLAR</div><ul>${o.f.map(x=>`<li>${E(x)}</li>`).join('')}</ul>
     ${o.m.length?`<div class="aH">ME'YORLAR (UMUMIY)</div><dl>${o.m.map(([a,b])=>`<dt>${E(a)}</dt><dd>${E(b)}</dd>`).join('')}</dl>`:''}
     <div class="aH">FOYDALI ODATLAR</div><div class="aTags">${o.tp.map(x=>`<span>${E(x)}</span>`).join('')}</div>
-    <button class="bAsk" data-b="askorg">✦ Jarvisdan batafsil so'rash</button></div>`}
+    <div class="bSym"><div class="aH">🩺 SHIKOYAT — QAYERINGIZ BEZOVTA?</div>
+      <textarea id="bSymT" placeholder="Masalan: chap tizzam zinadan tushganda og'riydi, 3 kundan beri"></textarea>
+      <div class="chips">${["Og'riyapti","Shishgan","Harakatda og'riydi","Uvishadi","Qizargan","Achishadi","Qichishadi","Bir haftadan beri"].map(x=>`<button data-sy="${E(x)}">${E(x)}</button>`).join('')}</div>
+      <button class="bAsk" data-b="sym">🩺 Sabablari va nima qilish kerak</button></div>
+    <button class="bAsk" data-b="askorg">✦ Jarvisdan batafsil so'rash</button></div>`;
+  const tb=$('bInfo').querySelector('.bSym');if(tb)tb.addEventListener('click',e=>{const c=e.target.closest('[data-sy]');if(!c)return;e.stopPropagation();const t=$('bSymT');t.value=(t.value.trim()?t.value.trim()+', ':'')+c.dataset.sy.toLowerCase();t.focus()});
+  B.part=part||''}
 function lvl(){const L=LS.g('nafis_level',{aql:70,sog:70,kon:70,mol:60,erk:60});const avg=Math.round(LVL.reduce((a,[k])=>a+(+L[k]||0),0)/LVL.length);
   $('bLvl').innerHTML=LVL.map(([k,n])=>`<label class="bLv"><span>${n}<b>${L[k]}%</b></span><input type="range" min="0" max="100" value="${L[k]}" data-lv="${k}"><u><s style="width:${L[k]}%"></s></u></label>`).join('')+
     `<div class="bOver"><span>UMUMIY DARAJA</span><b>${avg}</b><small>${avg>=85?'Afsona yo\'lida':avg>=70?'Kuchli o\'sish':avg>=50?'Barqaror':'Boshlanish'}</small></div>`;
@@ -192,6 +198,8 @@ function bAct(a,btn){
   if(a==='clear'){if(confirm("Barcha kiritilgan ko'rsatkichlar tarixi o'chirilsinmi?")){LS.s('nafis_vitals',[]);$('bModal').hidden=true;vit()}return}
   if(a==='save'){const v={};$('bModal').querySelectorAll('[data-v]').forEach(i=>{if(i.value!=='')v[i.dataset.v]=+i.value});if(Object.keys(v).length){const H=LS.g('nafis_vitals',[]);H.push({at:Date.now(),v});LS.s('nafis_vitals',H.slice(-120))}$('bModal').hidden=true;vit();return}
   if(a==='askcell'){bodyClose();askJ("Qon tarkibini sodda tushuntir: eritrotsit, leykotsit turlari, trombotsit, gemoglobin va plazma vazifalari, umumiy qon tahlilida nimalarga qaraladi. Tashxis qo'yma, tibbiy maslahat emasligini eslat.");return}
+  if(a==='sym'&&B.sel){const o=ORG[B.sel];const t=($('bSymT')&&$('bSymT').value||'').trim();if(!t){const x=$('bSymT');x&&x.focus();return}
+    bodyClose();askJ(`Shikoyatim: "${t}". Joyi: ${o.n} (${o.s})${B.part?', '+B.part:''}. Tibbiy ma'lumotnoma sifatida javob ber, tashxis qo'yma: 1) eng ko'p uchraydigan ehtimoliy sabablar (3–6 ta; har biriga qaysi belgilar ishora qilishini bir gapda); 2) XAVFLI BELGILAR — qachon darhol 103 (tez yordam) ga qo'ng'iroq qilish yoki shu kuni shifokorga borish kerak; 3) qaysi mutaxassisga borish (masalan travmatolog, revmatolog, nevrolog, terapevt) va odatda qanday tekshiruvlar buyuriladi; 4) uyda xavfsiz yengillatish choralari (dori nomi va dozasiz). Qisqa, aniq, sarlavhali, o'zbek lotinida. Oxirida: bu tashxis emas, shifokorga murojaat qiling.`);return}
   if(a==='askorg'&&B.sel){const o=ORG[B.sel];bodyClose();askJ(`${o.n} (${o.s}) haqida sodda va aniq tushuntir: tuzilishi, vazifasi, eng ko'p uchraydigan muammolar va ularning oldini olish. Oxirida tibbiy maslahat emasligini eslat.`);return}
   if(a==='ai'){const H=LS.g('nafis_vitals',[]);const last={};H.forEach(r=>Object.assign(last,r.v));const L=LS.g('nafis_level',{});
     bodyClose();askJ(`Mening ko'rsatkichlarim: ${VIT.filter(v=>last[v[0]]!=null).map(v=>`${v[1]} ${last[v[0]]} ${v[2]}`).join(', ')||"hali kiritilmagan"}. Hayot darajalarim: ${LVL.map(([k,n])=>n+' '+(L[k]??'?')+'%').join(', ')}. Umumiy me'yorlar bilan solishtirib, qisqa jadval va 5 ta amaliy tavsiya ber. Tashxis qo'yma, tibbiy maslahat emasligini eslat.`)}}

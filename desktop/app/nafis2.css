@@ -184,3 +184,31 @@ body.nfs-orbital #nfHome{background:radial-gradient(ellipse at 50% 20%,rgba(63,2
 @media (max-width:1100px){.lGrid{grid-template-columns:repeat(4,1fr)}.oL,.oR{display:none}}
 @media (max-width:900px){.vMain,.vBottom{grid-template-columns:1fr}.vSide{max-height:34vh}.aGrid{grid-template-columns:1fr}.lWid{grid-template-columns:repeat(2,1fr)}}
 body.mob:not(.desk) .vMain,body.mob:not(.desk) .vBottom{grid-template-columns:1fr}body.mob:not(.desk) .lGrid{grid-template-columns:repeat(4,1fr)}body.mob:not(.desk) .oL,body.mob:not(.desk) .oR{display:none}
+
+/* ===== TELEFON: barcha NAFIS oynalari — ixcham sarlavha, bir qator suriladigan tugmalar, ← Orqaga ===== */
+.nfBack{display:none}
+@media (max-width:700px){
+  .nfFull .vTop{flex-direction:column;align-items:stretch;flex-wrap:nowrap;gap:6px;padding:8px 10px}
+  .nfFull .vT{gap:8px}.nfFull .vT .eye{display:none}
+  .nfFull .vT b{font-size:13px;letter-spacing:2px}.nfFull .vT small{display:none}
+  .nfFull .vBtns{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;padding-bottom:2px}
+  .nfFull .vBtns::-webkit-scrollbar{display:none}
+  .nfFull .vBtns>*{flex:0 0 auto}.nfFull .vBtns button,.nfFull .vBtns select{padding:6px 10px;font-size:12.5px}
+  .nfFull .vBtns button.x{display:none}
+  .nfBack{display:inline-flex;align-items:center;gap:4px;flex:0 0 auto;background:rgba(63,210,255,.14);border:1px solid rgba(139,233,255,.35);color:#eafcff;border-radius:10px;padding:6px 12px;font:700 13px Rajdhani,sans-serif;cursor:pointer}
+}
+
+/* ===== 🛰 Orbital: sun'iy yo'ldosh xaritasi ===== */
+#oSat{position:absolute;inset:0;z-index:30;display:none;flex-direction:column;background:#02070e}
+#oSat.on{display:flex}
+#oSat .sTop{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid rgba(139,233,255,.15);flex-wrap:wrap}
+#oSat .sTop b{flex:1;min-width:0;font:700 14px Rajdhani,sans-serif;color:#eafcff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#oSat .sTop button{background:rgba(255,255,255,.05);border:1px solid rgba(139,233,255,.25);color:#e2f6ff;border-radius:10px;padding:6px 10px;font:700 13px Rajdhani,sans-serif;cursor:pointer}
+#oSat .sTop button.on,#oSat .sBack{background:rgba(63,210,255,.18);border-color:#3fd2ff}
+#oSat .sSw{display:flex;gap:6px}
+#sMap{flex:1;min-height:0;background:#0b1622}
+#sInfo{padding:8px 12px 12px;border-top:1px solid rgba(139,233,255,.15);font:500 13.5px Rajdhani,sans-serif;color:#cfeefc;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
+#sInfo b{color:#fff;font-size:15px;width:100%}#sInfo span{color:#8fb9cc}
+#sInfo button{background:linear-gradient(90deg,rgba(63,210,255,.3),rgba(169,139,255,.3));border:1px solid #3fd2ff;color:#fff;border-radius:10px;padding:6px 12px;font:700 13px Rajdhani,sans-serif}
+.oInfo button.pri{background:linear-gradient(90deg,rgba(63,210,255,.35),rgba(169,139,255,.35));border-color:#3fd2ff;color:#fff}
+@media (max-width:700px){.oInfo{max-width:calc(100vw - 24px)}.oInfo div{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}}
