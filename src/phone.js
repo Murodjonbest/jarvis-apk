@@ -34,12 +34,36 @@
     CONTACTS = r.list || []; CT = Date.now(); return CONTACTS;
   }
   async function findContact(q) {
+    const nq = numberIn(q); if (nq) { let L0 = []; try { L0 = await contacts(); } catch (e) {} const m = L0.filter(c => digits(c.num).endsWith(nq.slice(-9))); return m.length ? m : [{ name: nq, num: nq }]; }
     const L = await contacts(); const d = digits(q);
     if (d.length >= 5) { const m = L.filter(c => digits(c.num).endsWith(d.slice(-9))); if (m.length) return m; return [{ name: q, num: d }]; }
     const sc = L.map(c => [c, score(c.name, q)]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]);
     if (!sc.length) return [];
     const top = sc[0][1]; return sc.filter(x => x[1] >= top - 0).slice(0, 6).map(x => x[0]);
   }
+  /* o'zbekcha (va ruscha) son so'zlarini raqamga: "to'qson bir bir yuz yigirma uch qirq besh oltmish yetti" → 911234567 */
+  const UNIT = { nol: 0, nul: 0, bir: 1, ikki: 2, uch: 3, tort: 4, besh: 5, olti: 6, yetti: 7, sakkiz: 8, toqqiz: 9, ноль: 0, один: 1, два: 2, три: 3, четыре: 4, пять: 5, шесть: 6, семь: 7, восемь: 8, девять: 9 };
+  const TENS = { on: 10, yigirma: 20, ottiz: 30, qirq: 40, ellik: 50, oltmish: 60, yetmish: 70, sakson: 80, toqson: 90, десять: 10, двадцать: 20, тридцать: 30, сорок: 40, пятьдесят: 50, шестьдесят: 60, семьдесят: 70, восемьдесят: 80, девяносто: 90 };
+  const HUND = { yuz: 100, сто: 100 };
+  function wordsToDigits(text) {
+    const toks = String(text || '').toLowerCase().replace(/[ʻ’‘`']/g, '').replace(/[,.;:!?-]+/g, ' ').split(/\s+/).filter(Boolean);
+    let out = '', h = -1, t = -1, u = -1, any = false, used = 0;
+    const flush = () => { if (h < 0 && t < 0 && u < 0) return; const v = Math.max(0, h) * 100 + Math.max(0, t) + Math.max(0, u); out += String(v); h = t = u = -1; };
+    for (const w0 of toks) {
+      const w = w0.replace(/(ta|inchi|nchi)$/, '');
+      if (/^\+?\d+$/.test(w)) { flush(); out += w.replace('+', ''); used++; continue; }
+      if (w in UNIT) { used++; any = true; const n = UNIT[w]; if (n === 0) { flush(); out += '0'; continue; } if (u >= 0) flush(); u = n; continue; }
+      if (w in TENS) { used++; any = true; if (t >= 0 || u >= 0) flush(); t = TENS[w]; continue; }
+      if (w in HUND) { used++; any = true; if (h >= 0 || t >= 0) flush(); h = u >= 0 ? u : 1; u = -1; continue; }
+      flush();
+    }
+    flush(); return { digits: out, any, used };
+  }
+  function normNum(d) { d = String(d || '').replace(/[^\d+]/g, ''); const x = d.replace(/^\+/, '');
+    if (x.length === 12 && x.startsWith('998')) return '+' + x; if (x.length === 9) return '+998' + x; if (x.length === 13 && x.startsWith('8998')) return '+' + x.slice(1); return d; }
+  // matndan raqam ajratish (raqam yoki so'z bilan aytilgan)
+  function numberIn(text) { const d = digits(text).replace(/^\+/, ''); if (d.length >= 7) return normNum(d); const w = wordsToDigits(text); return w.digits.length >= 7 ? normNum(w.digits) : ''; }
+  window.__jvNum = { wordsToDigits, numberIn, normNum };
   const nameOf = async num => { try { const L = await contacts(); const d = digits(num).slice(-9); const c = d.length >= 7 && L.find(x => digits(x.num).endsWith(d)); return c ? c.name : num; } catch (e) { return num; } };
   const APPMAP = { telegram: 'org.telegram.messenger', 'telegram x': 'org.thunderdog.challegram', instagram: 'com.instagram.android', whatsapp: 'com.whatsapp', youtube: 'com.google.android.youtube', chrome: 'com.android.chrome',
     gmail: 'com.google.android.gm', xarita: 'com.google.android.apps.maps', maps: 'com.google.android.apps.maps', kamera: '', camera: '', imo: 'com.imo.android.imoim', tiktok: 'com.zhiliaoapp.musically', facebook: 'com.facebook.katana' };
@@ -95,6 +119,29 @@
       messages: MSGS.map((m, i) => ({ id: i, ilova: m.app, kimdan: m.from + (m.chat && m.chat !== m.from ? ' (' + m.chat + ')' : ''), vaqt: fmtT(m.at), matn: m.text, javob_mumkin: !!m.canReply })) };
   }
 
+  async function doCall(num) {
+    let st = {}; try { st = await P.status(); } catch (e) {}
+    if (!st.call) { await P.requestPerms({ list: ['call', 'contacts'] }); for (let i = 0; i < 16; i++) { await new Promise(z => setTimeout(z, 500)); try { st = await P.status(); } catch (e) {} if (st.call) break; } }
+    return await P.call({ number: normNum(num) });
+  }
+  // ism yoki raqam bo'yicha darhol qo'ng'iroq (AI'siz)
+  async function quickCall(who, t) {
+    try { addMsg('u', t); $('inp').value = ''; } catch (e) {}
+    let m; try { m = await findContact(who); } catch (e) { const x = e.message; try { addMsg('j', x); } catch (er) {} say(x); return; }
+    const uniq = [...new Map(m.map(c => [digits(c.num).slice(-9), c])).values()];
+    if (!uniq.length) { const x = `Ser, «${who}» kontaktlarda topilmadi. Ismini boshqacha ayting yoki raqamini ayting.`; addMsg('j', x); say(x); return; }
+    if (uniq.length > 1) { const d = addMsg('j', `«${who}» bo'yicha ${uniq.length} ta kontakt topildi — qaysi biriga qo'ng'iroq qilay?`); say(`${uniq.length} ta kontakt topildi, qaysi biriga qilay?`);
+      const g = document.createElement('div'); g.style.cssText = 'display:flex;flex-direction:column;gap:6px;margin-top:8px';
+      uniq.slice(0, 6).forEach(c => { const b = document.createElement('button'); b.textContent = '📞 ' + c.name + ' · ' + c.num; b.style.cssText = 'text-align:left;padding:9px 12px;border-radius:10px;border:1px solid rgba(63,210,255,.5);background:rgba(63,210,255,.12);color:#e6faff;font:600 14px system-ui';
+        b.onclick = async () => { const r = await doCall(c.num); const x = r.error ? 'Qo\'ng\'iroq bo\'lmadi: ' + r.error : (r.direct ? c.name + 'ga qo\'ng\'iroq qilinmoqda.' : 'Raqam terildi — yashil tugmani bosing.'); addMsg('j', x); }; g.appendChild(b); });
+      d.appendChild(g); return; }
+    const c = uniq[0];
+    if (!(await aiConfirm("QO'NG'IROQ", `${c.name} ga qo'ng'iroq qilinsinmi?`, c.num))) { addMsg('j', 'Bekor qilindi.'); return; }
+    const r = await doCall(c.num);
+    const x = r.error ? "Qo'ng'iroq qilib bo'lmadi: " + r.error : r.direct ? `${c.name}ga qo'ng'iroq qilyapman.` : `Raqam terildi (${c.num}) — yashil tugmani bosing. To'g'ridan qo'ng'iroq uchun «Telefon qo'ng'iroqlari» ruxsatini bering.`;
+    addMsg('j', x); if (!r.direct || r.error) say(x);
+  }
+
   /* ---------- asosiy vosita ---------- */
   const tool = {
     name: 'phone',
@@ -129,12 +176,12 @@
         case 'open_app': { const ap = await findApp(a.name || a.app || ''); if (!ap) return { ok: false, error: `«${a.name}» nomli ilova topilmadi. apps bilan ro'yxatni ko'r.` }; const r = await P.launch({ pkg: ap.pkg }); return r.error ? r : { ok: true, ochildi: ap.name }; }
         case 'contacts': { const m = await findContact(a.query || a.name || ''); return m.length ? { topildi: m } : { topilmadi: true, maslahat: 'Ismni boshqacha yozib ko\'r (masalan, familiya bilan yoki kirillchada).' }; }
         case 'call': {
-          let m = a.number ? [{ name: a.name || a.number, num: a.number }] : await findContact(a.name || a.query || '');
+          let m = a.number ? [{ name: a.name || a.number, num: numberIn(a.number) || normNum(a.number) }] : await findContact(a.name || a.query || '');
           if (!m.length) return { ok: false, error: `«${a.name}» kontaktlarda topilmadi` };
           const uniq = [...new Map(m.map(c => [digits(c.num).slice(-9), c])).values()];
           if (uniq.length > 1) return { ok: false, tanlash_kerak: uniq.map(c => c.name + ' — ' + c.num), izoh: 'Bir nechta kontakt chiqdi — foydalanuvchidan qaysi biriga qo\'ng\'iroq qilishni so\'ra.' };
           const c = uniq[0]; if (!(await aiConfirm("QO'NG'IROQ", `${c.name} raqamiga qo'ng'iroq qilinsinmi?`, c.num))) return { ok: false, error: 'Foydalanuvchi rad etdi' };
-          const r = await P.call({ number: c.num }); return r.error ? r : { ok: true, qongiroq: c.name + ' (' + c.num + ')', izoh: r.direct ? 'Qo\'ng\'iroq boshlandi' : 'Raqam terish oynasi ochildi — yashil tugmani bosish kerak (to\'g\'ridan qo\'ng\'iroq uchun ruxsat berilmagan)' };
+          const r = await doCall(c.num); return r.error ? r : { ok: true, qongiroq: c.name + ' (' + c.num + ')', izoh: r.direct ? 'Qo\'ng\'iroq boshlandi' : 'Raqam terish oynasi ochildi — yashil tugmani bosish kerak (to\'g\'ridan qo\'ng\'iroq uchun ruxsat berilmagan)' };
         }
         case 'sms': {
           if (!a.text) return { ok: false, error: 'text kerak' };
@@ -181,6 +228,7 @@
   try {
     if (!TOOLS.some(x => x.name === 'phone')) TOOLS.push(tool);
     const _lt = localTools; localTools = function () { const t = _lt.apply(this, arguments); return [tool].concat(t.filter(x => x && x.name !== 'phone')); };
+    const pcT = TOOLS.find(x => x.name === 'pc'); if (pcT) { const _ex = pcT.execute; pcT.execute = async a => { if (a && ['call', 'sms', 'open_app'].includes(a.action)) return tool.execute(Object.assign({}, a, a.action === 'call' && !a.number && digits(a.name).length >= 7 ? { number: a.name } : {})); return _ex(a); }; }
     if (typeof HOT_CORE !== 'undefined') { HOT_CORE.unshift('phone'); const i = HOT_CORE.indexOf('pc'); if (i >= 0) HOT_CORE.splice(i, 1); }
   } catch (e) { console.warn('phone tool', e); }
 
@@ -202,6 +250,11 @@
   try {
     const _vc = voiceControl; voiceControl = function (t) {
       const s = String(t || '').replace(/^\s*jarvis[,!\s]*/i, '');
+      const CALLW = "(?:telefon|tel|qo['ʻ’‘`]?ng['ʻ’‘`]?iroq|zvon\\w*|позвони\\w*|звони\\w*)";
+      let m = s.match(new RegExp('^(.+?)\\s*(?:ga|ka|qa|ge|га|ка)\\s+' + CALLW + '\\s*(?:qil|qilib|qilgin|qiling|qilsang|chal|ur|ber)?\\w*\\s*(?:ber\\w*)?[.!]?$', 'i'))
+        || s.match(new RegExp('^' + CALLW + '\\s*(?:qil\\w*|chal\\w*)?\\s+(.+?)(?:ga|ka|qa)?[.!]?$', 'i'))
+        || s.match(new RegExp('^(.+?)\\s+(?:raqam\\w*\\s*)?(?:ga\\s+)?(?:ter|chaqir)\\w*[.!]?$', 'i'));
+      if (m && m[1] && m[1].length < 80 && !/^(menga|bizga|unga|senga)$/i.test(m[1].trim())) { quickCall(m[1].trim(), t); return true; }
       // "ovozing" tekshiruvi umumiy "ovoz" dan oldin
       const order = [6, 7, 0, 1, 2, 3, 4, 5];
       for (const i of order) { const [re, fn] = FAST[i]; if (re.test(s) && s.length < 70) { try { addMsg('u', t); $('inp').value = ''; } catch (e) {} fn().then(m => { try { addMsg('j', m); } catch (e) {} say(m); }).catch(e => { try { addMsg('j', 'Xato: ' + e.message); } catch (x) {} }); return true; } }

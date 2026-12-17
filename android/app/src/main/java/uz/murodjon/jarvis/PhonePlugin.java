@@ -262,7 +262,7 @@ public class PhonePlugin extends Plugin {
         String n = call.getString("number", "").replaceAll("[^\\d+*#]", "");
         if (n.isEmpty()) { call.resolve(err("Raqam yo'q")); return; }
         try { boolean direct = has(Manifest.permission.CALL_PHONE);
-            start(new Intent(direct ? Intent.ACTION_CALL : Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(n))));
+            start(new Intent(direct ? Intent.ACTION_CALL : Intent.ACTION_DIAL, Uri.fromParts("tel", n, null)));
             JSObject r = ok(); r.put("direct", direct); call.resolve(r);
         } catch (Exception e) { call.resolve(err(e.getMessage())); }
     }
