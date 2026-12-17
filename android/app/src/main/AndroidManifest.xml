@@ -78,6 +78,8 @@
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <queries>
         <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
+        <package android:name="com.github.olga_yakovleva.rhvoice.android" />
+        <intent><action android:name="com.android.settings.TTS_SETTINGS" /></intent>
         <intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent>
         <intent><action android:name="android.intent.action.SEND" /><data android:mimeType="*/*" /></intent>
         <intent><action android:name="android.intent.action.DIAL" /></intent>

@@ -461,6 +461,29 @@
       const m = /rate=(\d+)/.exec(d.inlineData.mimeType || ''); return { pcm: d.inlineData.data, rate: m ? +m[1] : 24000 };
     } catch (err) { return { error: err.message }; }
   }
+  /* ---------- Microsoft Azure ovozi (rasmiy API): uz-UZ-MadinaNeural / uz-UZ-SardorNeural ---------- */
+  function azureCfg(upd) { const r = raw(); r.azure = r.azure || {};
+    if (upd) { if (typeof upd.key === 'string') r.azure.key = upd.key.trim(); if (upd.region) r.azure.region = String(upd.region).trim().toLowerCase().replace(/\s+/g, ''); if (upd.voice) r.azure.voice = upd.voice; saveRaw(r); }
+    return { has: !!r.azure.key, region: r.azure.region || 'westeurope', voice: r.azure.voice || 'uz-UZ-MadinaNeural', keyTail: r.azure.key ? '••••' + r.azure.key.slice(-4) : '' }; }
+  const xmlEsc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+  async function azureTts({ text, voice, rate }) {
+    const r0 = raw(), az = r0.azure || {}; if (!az.key) return { error: 'no_key' };
+    const v = voice || az.voice || 'uz-UZ-MadinaNeural', rg = az.region || 'westeurope';
+    const pct = Math.round(((rate || 1) - 1) * 100);
+    const ssml = `<speak version='1.0' xml:lang='uz-UZ'><voice name='${v}'><prosody rate='${pct >= 0 ? '+' : ''}${pct}%'>${xmlEsc(text)}</prosody></voice></speak>`;
+    const url = `https://${rg}.tts.speech.microsoft.com/cognitiveservices/v1`;
+    const hd = { 'Ocp-Apim-Subscription-Key': az.key, 'Content-Type': 'application/ssml+xml', 'X-Microsoft-OutputFormat': 'audio-24khz-48kbitrate-mono-mp3', 'User-Agent': 'JarvisAndroid' };
+    try {
+      if (isNative && Http) {
+        const r = await Http.request({ url, method: 'POST', headers: hd, data: ssml, responseType: 'arraybuffer', connectTimeout: 15000, readTimeout: 30000, dataType: 'string' });
+        if (r.status !== 200) return { error: r.status === 401 ? 'Kalit noto\'g\'ri yoki mintaqa (region) mos emas' : 'Azure ' + r.status };
+        return { mp3: typeof r.data === 'string' ? r.data : '' };
+      }
+      const r = await fetchT(url, { method: 'POST', headers: hd, body: ssml }, 30000);
+      if (!r.ok) return { error: r.status === 401 ? 'Kalit noto\'g\'ri yoki mintaqa mos emas' : 'Azure ' + r.status };
+      return { mp3: bytesToB64(new Uint8Array(await r.arrayBuffer())) };
+    } catch (e) { return { error: e.message }; }
+  }
   function ttsCfg(upd) { const r = raw(); if (upd) { if (typeof upd.ttsOn === 'boolean') r.ttsOn = upd.ttsOn; if (upd.ttsModel) r.ttsModel = upd.ttsModel.trim(); saveRaw(r); ttsCool = 0; }
     return { ttsOn: r.ttsOn !== false, ttsModel: r.ttsModel || 'gemini-2.5-flash-preview-tts' }; }
 
@@ -830,7 +853,7 @@
     gSetClient: A(({ clientId, clientSecret }) => { const c = gcfg(); if (/^JRV1:/.test((clientId || '').trim())) { try { const j = JSON.parse(b64d(clientId.trim().slice(5))); clientId = j.i; clientSecret = j.s; } catch (er) {} } if (clientId) c.clientId = clientId.trim(); if (clientSecret && !clientSecret.startsWith('••')) c.clientSecret = clientSecret.trim(); sgcfg(c); return true; }),
     gStatus: A(() => { const t = readTok(); const sc = (t && t.scope) || ''; const c = gcfg(); return { configured: !!(c.clientId && c.clientSecret), loggedIn: !!(t && t.refresh_token), email: t && t.email || '', gmail: /gmail/.test(sc), calendar: /calendar/.test(sc), drive: /auth\/drive/.test(sc) || (t && !t.scope) }; }),
     gLogin: A(gLogin), keysSync: A(keysSync), gLogout: A(() => { LS.set('gtok', null); return true; }), gPull: A(gPull), gPush: A(gPush),
-    ttsGemini: A(ttsGemini), pcRemote: A(pcRemote), ttsCfg: A(ttsCfg), secExport: A(secExport), secImport: A(secImport),
+    ttsGemini: A(ttsGemini), azureTts: A(azureTts), azureCfg: A(azureCfg), pcRemote: A(pcRemote), ttsCfg: A(ttsCfg), secExport: A(secExport), secImport: A(secImport),
     pc: A(pc), web: A(web), http: A(async x => { try { return await httpReq(x || {}); } catch (er) { return { error: er.message }; } }),
     openInApp: A(u => openExt(u)), ttsAzure: A(async ({ key, region, voice, text, rate }) => {
       try { const lang = (voice || 'uz-UZ-SardorNeural').split('-').slice(0, 2).join('-'); const pct = Math.round(((rate || 1) - 1) * 100);

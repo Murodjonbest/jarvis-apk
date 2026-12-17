@@ -322,9 +322,24 @@
   // telefonda: Jarvis gapira boshlaganda media ovozi past bo'lsa ko'taradi (standart 80%)
   window.jvLoud=async()=>{try{if(!window.JARVIS_MOBILE||Date.now()-(window.__jvl||0)<4000)return;window.__jvl=Date.now();const P=window.capacitorExports&&capacitorExports.registerPlugin?(window.__phoneP||(window.__phoneP=capacitorExports.registerPlugin('Phone'))):null;if(!P)return;
     const want=parseInt(localStorage.getItem('jarvis_vmin')||'80',10);if(!(want>0))return;const r=await P.volume({});if(r&&r.level!=null&&r.level<want)await P.volume({level:want,quiet:true})}catch(e){}};
-  function play(buf){return new Promise(res=>{const s=T.ctx.createBufferSource();s.buffer=buf;s.playbackRate.value=T.rate;s.connect(window.jvOut(T.ctx));s.onended=res;T.src=s;s.start()})}
+  // ovoz manbalari: Microsoft (Madina/Sardor) → telefondagi o'zbekcha dvigatel (RHVoice) → Gemini → ruscha ovoz + kirill
+  const ttsSrc=()=>{try{return localStorage.getItem('jarvis_tts_src')||'auto'}catch(e){return'auto'}};
+  const UZ=(()=>{try{return window.JARVIS_MOBILE&&window.capacitorExports&&capacitorExports.registerPlugin?capacitorExports.registerPlugin('UzTts'):null}catch(e){return null}})();
+  async function uzLocal(text){if(!UZ)return false;try{if(T.uzOk===false&&Date.now()-(T.uzAt||0)<60000)return false;const s=await UZ.status();T.uzAt=Date.now();T.uzOk=!!s.uz;if(!s.uz)return false;
+    const r=await UZ.speak({text,rate:T.rate});return !r.error}catch(e){return false}}
+  window.jvUzStatus=async()=>{if(!UZ)return null;try{T.uzOk=undefined;return await UZ.reload()}catch(e){return null}};
+  const b64ToAb=b=>{const s=atob(b),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u.buffer};
+  function partsN(text,first,rest){const out=[];let cur='';(text.match(/[^.!?…]+[.!?…]*\s*/g)||[text]).forEach(p=>{const lim=out.length?rest:first;if((cur+p).length>lim&&cur){out.push(cur);cur=''}cur+=p});if(cur.trim())out.push(cur);return out}
+  async function azurePlay(text){if(!N.azureTts)return false;const ps=partsN(text,220,1200);let next=N.azureTts({text:ps[0],rate:T.rate});
+    for(let i=0;i<ps.length;i++){const r=await next;if(T.stopped)return true;if(i+1<ps.length)next=N.azureTts({text:ps[i+1],rate:T.rate});
+      if(r.error||!r.mp3){window.__azErr=r.error;if(i===0)return false;await winSpeak(ps.slice(i).join(' '));return true}
+      T.ctx=T.ctx||new AudioContext();let buf;try{buf=await T.ctx.decodeAudioData(b64ToAb(r.mp3))}catch(e){if(i===0)return false;continue}
+      await play(buf,1)}
+    return true}
+  function play(buf,rate){return new Promise(res=>{const s=T.ctx.createBufferSource();s.buffer=buf;s.playbackRate.value=rate||1;s.connect(window.jvOut(T.ctx));s.onended=res;T.src=s;s.start()})}
   function winSpeak(text){return new Promise(res=>{if(!('speechSynthesis' in window))return res();const u=new SpeechSynthesisUtterance(text);
-    const vs=speechSynthesis.getVoices();u.voice=vs.find(v=>/^uz/i.test(v.lang))||vs.find(v=>/^(kk|tr)/i.test(v.lang))||vs.find(v=>/^ru/i.test(v.lang))||null;u.rate=T.rate;u.onend=u.onerror=res;speechSynthesis.speak(u);setTimeout(res,Math.min(120000,text.length*95/T.rate+3000))})}
+    const vs=speechSynthesis.getVoices();const uzv=vs.find(v=>/^uz/i.test(v.lang));const ruv=vs.find(v=>/^ru/i.test(v.lang));
+    u.voice=uzv||ruv||vs.find(v=>/^(kk|tr)/i.test(v.lang))||null;if(!uzv&&ruv&&typeof window.uzToCyr==='function'){try{u.text=window.uzToCyr(text,true)}catch(e){}}if(u.voice)u.lang=u.voice.lang;u.rate=T.rate;u.onend=u.onerror=res;speechSynthesis.speak(u);setTimeout(res,Math.min(120000,text.length*95/T.rate+3000))})}
   // birinchi bo'lak qisqa (1 gap) — ovoz darhol boshlanadi; qolganlari u gapirib turganda tayyorlanadi
   function parts(text){const out=[];let cur='';(text.match(/[^.!?…]+[.!?…]*\s*/g)||[text]).forEach(p=>{const lim=out.length?450:150;if((cur+p).length>lim&&cur){out.push(cur);cur=''}cur+=p});if(cur.trim())out.push(cur);return out}
   const tts={async speak(arg,o){const lines=typeof arg==='string'?[{text:arg,...(o||{})}]:arg;const text=lines.map(l=>l.text).join(' ').trim();if(!text)return;
@@ -333,13 +348,18 @@
       const ev=(()=>{try{return localStorage.getItem('jarvis_edgeVoice')||'madina'}catch(e){return 'madina'}})();
       if(N.voiceSay&&ev!=='off'){try{const r=await N.voiceSay({text,voice:ev,rate:T.rate});if(r&&(r.ok||r.stopped||T.stopped)){st('idle',T.stopped?'viewer_stopped':'completed');return}if(r&&r.error&&!T.edgeWarned){T.edgeWarned=1;console.warn('Edge ovozi:',r.error)}}catch(e){}}
       if(T.stopped){st('idle','viewer_stopped');return}
+      const SRC=ttsSrc();
+      if((SRC==='auto'||SRC==='azure')&&N.azureTts){if(await azurePlay(text)){st('idle',T.stopped?'viewer_stopped':'completed');return}}
+      if(T.stopped){st('idle','viewer_stopped');return}
+      if(SRC!=='gemini'&&await uzLocal(text)){st('idle',T.stopped?'viewer_stopped':'completed');return}
+      if(T.stopped){st('idle','viewer_stopped');return}
       try{const ps=parts(text);let next=N.ttsGemini(ps[0],voice);
         for(let i=0;i<ps.length;i++){const r=await next;if(T.stopped)break;if(i+1<ps.length)next=N.ttsGemini(ps[i+1],voice);
-          if(r.error){if(!/^(off|no_key|cooldown)$/.test(r.error))console.warn('TTS:',r.error);await winSpeak(ps.slice(i).join(' '));break}
-          await play(pcmToBuffer(r.pcm,r.rate))}
+          if(r.error){if(!/^(off|no_key|cooldown)$/.test(r.error))console.warn('TTS:',r.error);const rest=ps.slice(i).join(' ');if(!(await uzLocal(rest)))await winSpeak(rest);break}
+          await play(pcmToBuffer(r.pcm,r.rate),1)}
       }finally{st('idle',T.stopped?'viewer_stopped':'completed')}},
     add(arg){return tts.speak(arg)},
-    stop(){T.stopped=true;try{N.voiceStop&&N.voiceStop()}catch(e){}try{T.src&&T.src.stop()}catch(e){}try{speechSynthesis.cancel()}catch(e){}},
+    stop(){T.stopped=true;try{UZ&&UZ.stop().catch(()=>{})}catch(e){}try{N.voiceStop&&N.voiceStop()}catch(e){}try{T.src&&T.src.stop()}catch(e){}try{speechSynthesis.cancel()}catch(e){}},
     setRate(r){T.rate=r;try{T.src.playbackRate.value=r}catch(e){}},
     onState(f){T.L.push(f)},onLine(){},onPosition(){},pause(){try{T.ctx.suspend()}catch(e){}},resume(){try{T.ctx.resume()}catch(e){}}};
   const prevUse=window.claude.use;window.claude.use=async n=>n==='tts'?tts:prevUse(n);

@@ -103,7 +103,7 @@ function init3d(){
   r.domElement.addEventListener('pointerdown',e=>{down=[e.clientX,e.clientY];ctl.autoRotate=false;$('oSpin').classList.remove('on')});
   r.domElement.addEventListener('pointerup',e=>{if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>5||O.mode!=='earth')return;
     const b=r.domElement.getBoundingClientRect();mv.set((e.clientX-b.left)/b.width*2-1,-(e.clientY-b.top)/b.height*2+1);ray.setFromCamera(mv,cam);
-    const hit=ray.intersectObject(globe)[0];if(!hit||!hit.uv)return;const lon=hit.uv.x*360-180,lat=hit.uv.y*180-90;pin(lat,lon,'Tanlangan nuqta',0xffb547,true);info(lat,lon,'Tanlangan nuqta')});
+    const hit=ray.intersectObject(globe)[0];if(!hit||!hit.uv)return;const lon=hit.uv.x*360-180,lat=hit.uv.y*180-90;pin(lat,lon,'📍 …',0xffb547,true);info(lat,lon,'Tanlangan nuqta')});
   new ResizeObserver(size).observe(host);size()}
 
 function size(){if(!O.r)return;const h=$('oCv');const w=h.clientWidth,hh=h.clientHeight;if(!w||!hh)return;O.r.setSize(w,hh,false);O.r.domElement.style.width=w+'px';O.r.domElement.style.height=hh+'px';O.cam.aspect=w/hh;O.cam.updateProjectionMatrix()}
@@ -117,15 +117,32 @@ function pin(lat,lon,label,color,temp){if(temp){O.pins.filter(p=>p.temp).forEach
 function flyTo(lat,lon,dist){const tgt=ll2v(lat,lon,1).normalize().multiplyScalar(dist||2.2);const from=O.cam.position.clone();const t0=performance.now();O.ctl.autoRotate=false;$('oSpin').classList.remove('on');
   const step=t=>{const k=Math.min(1,(t-t0)/1400),e=k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;O.cam.position.copy(from.clone().lerp(tgt,e).normalize().multiplyScalar(from.length()+(tgt.length()-from.length())*e));if(k<1)requestAnimationFrame(step)};requestAnimationFrame(step)}
 // joy nomi (davlat, viloyat, tuman, shahar) — OpenStreetMap Nominatim
-async function placeName(lat,lon,zoom){try{const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}&zoom=${zoom||10}&accept-language=uz,ru,en`,{headers:{'Accept':'application/json'}});const j=await r.json();
-  if(!j||j.error)return{name:'Ochiq dengiz / okean',full:''};const a=j.address||{};
-  const loc=a.village||a.town||a.city||a.hamlet||a.suburb||a.municipality||'',dist=a.county||a.district||a.city_district||'',reg=a.state||a.region||a.province||'',cty=a.country||'';
-  const parts=[loc,dist,reg,cty].filter((x,i,arr)=>x&&arr.indexOf(x)===i);return{name:parts.slice(0,2).join(', ')||cty||j.name||'Noma\'lum joy',full:parts.join(', '),country:cty,region:reg}}
- catch(e){return{name:'Joy nomi olinmadi (internet?)',full:''}}}
+// kirill yozuvidagi joy nomlarini lotinchaga (ruscha, qozoqcha, o'zbekcha kirill)
+const CYRL={а:'a',б:'b',в:'v',г:'g',д:'d',е:'e',ё:'yo',ж:'j',з:'z',и:'i',й:'y',к:'k',л:'l',м:'m',н:'n',о:'o',п:'p',р:'r',с:'s',т:'t',у:'u',ф:'f',х:'x',ц:'ts',ч:'ch',ш:'sh',щ:'sh',ъ:"'",ы:'i',ь:'',э:'e',ю:'yu',я:'ya',ў:"o'",қ:'q',ғ:"g'",ҳ:'h',і:'i',ә:'a',ө:'o',ү:'u',ң:'ng',ұ:'u',һ:'h',ї:'yi',є:'ye'};
+function lat2(s){return String(s||'').replace(/[А-яЁёЎўҚқҒғҲҳІіӘәӨөҮүҢңҰұҺһЇїЄє]+/g,w=>{let o='';for(let i=0;i<w.length;i++){const ch=w[i],lo=ch.toLowerCase();let t=CYRL[lo];if(t==null)t=ch;if(lo==='е'&&(i===0||/[аеёиоуыэюяўaeiou]/i.test(w[i-1])))t='ye';o+=ch!==lo&&t?t[0].toUpperCase()+t.slice(1):t}return o})}
+async function placeName(lat,lon,zoom){try{const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}&zoom=${zoom||10}&extratags=1&namedetails=1&accept-language=uz,en,ru`,{headers:{'Accept':'application/json'}});const j=await r.json();
+  if(!j||j.error)return{name:'Ochiq dengiz / okean',full:'',sea:true};const a=j.address||{},x=j.extratags||{};
+  const city=lat2(a.city||a.town||a.village||a.hamlet||a.municipality||''),sub=lat2(a.suburb||a.city_district||''),dist=lat2(a.county||a.district||''),reg=lat2(a.state||a.region||a.province||''),cty=lat2(a.country||'');
+  const parts=[city,dist,reg,cty].filter((v,i,arr)=>v&&arr.indexOf(v)===i);
+  const name=city||dist||reg||cty||lat2(j.name)||"Noma'lum joy";
+  return{name,full:parts.join(', '),country:cty,region:reg,district:dist,city,sub,pop:x.population||'',wikidata:x.wikidata||'',wikipedia:x.wikipedia||'',cc:(a.country_code||'').toUpperCase()}}
+ catch(e){return{name:"Joy nomi olinmadi (internet?)",full:''}}}
+// Vikipediyadan qisqa ma'lumot: avval o'zbekcha, bo'lmasa inglizcha, ruscha
+async function wikiInfo(p){try{let title=null,lang=null;
+  if(p.wikidata){const j=await(await fetch(`https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${p.wikidata}&props=sitelinks&sitefilter=uzwiki|enwiki|ruwiki&format=json&origin=*`)).json();const sl=((j.entities||{})[p.wikidata]||{}).sitelinks||{};for(const l of['uz','en','ru'])if(sl[l+'wiki']){title=sl[l+'wiki'].title;lang=l;break}}
+  if(!title&&p.wikipedia){const m=p.wikipedia.split(':');lang=m[0];title=m.slice(1).join(':')}
+  if(!title)return null;const r=await(await fetch(`https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title.replace(/ /g,'_'))}`)).json();
+  const t=String(r.extract||'').split(/(?<=[.!?])\s+/).slice(0,3).join(' ');return t?{t,lang,url:r.content_urls&&r.content_urls.mobile&&r.content_urls.mobile.page}:null}catch(e){return null}}
 function info(lat,lon,name){const el=$('oInfo');el.hidden=false;$('oLat').textContent=dms(lat,'N','S');$('oLon').textContent=dms(lon,'E','W');
   let place={name:name,full:''};
-  el.innerHTML=`<b id="oPN">${E(name)}</b><small id="oPF" style="display:block;color:#9fd6ea;margin:2px 0 4px;font-size:12.5px">${name==='Tanlangan nuqta'?'joy aniqlanmoqda…':''}</small><span>${lat.toFixed(4)}, ${lon.toFixed(4)}</span><div><button data-i="sat" class="pri">🛰 Yaqinlashtirish</button><button data-i="about">Bu joy haqida</button><button data-i="wx">Ob-havo</button><button data-i="map">Google Maps</button><button data-i="x">✕</button></div>`;
-  if(name==='Tanlangan nuqta')placeName(lat,lon,10).then(p=>{place=p;if($('oPN'))$('oPN').textContent=p.name;if($('oPF'))$('oPF').textContent=p.full&&p.full!==p.name?p.full:''});
+  el.innerHTML=`<b id="oPN">${E(name)}</b><small id="oPF" style="display:block;color:#9fd6ea;margin:2px 0 4px;font-size:12.5px">${name==='Tanlangan nuqta'?'joy aniqlanmoqda…':''}</small><div id="oPX" class="oPX"></div><span>${lat.toFixed(4)}, ${lon.toFixed(4)}</span><div><button data-i="sat" class="pri">🛰 Yaqinlashtirish</button><button data-i="about">Bu joy haqida</button><button data-i="wx">Ob-havo</button><button data-i="map">Google Maps</button><button data-i="x">✕</button></div>`;
+  if(name==='Tanlangan nuqta'){if($('oPN'))$('oPN').textContent='📍 Joy aniqlanmoqda…';
+    placeName(lat,lon,10).then(async p=>{place=p;const tp=O.pins.find(q=>q.temp);if(tp)tp.label=p.name;if(!$('oPN'))return;
+      $('oPN').textContent=p.name;$('oPF').textContent=p.full&&p.full!==p.name?p.full:'';
+      const rows=[['🏳','Davlat',p.country],['🗺','Viloyat / hudud',p.region],['🏘','Tuman',p.district],['🏙','Shahar / qishloq',p.city],['👥','Aholisi',p.pop?Number(String(p.pop).replace(/\D/g,'')).toLocaleString('ru-RU')+' kishi':'']].filter(r=>r[2]&&!(r[1]==='Shahar / qishloq'&&r[2]===p.name&&!p.district));
+      const box=$('oPX');if(box)box.innerHTML=rows.map(r=>`<div class="oRow"><i>${r[0]}</i><span>${r[1]}</span><b>${E(r[2])}</b></div>`).join('')+'<div class="oWiki" id="oWk"></div>';
+      fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code,wind_speed_10m&timezone=auto`).then(r=>r.json()).then(r=>{const b2=$('oPX');if(!b2||!r.current)return;const d=document.createElement('div');d.className='oRow';d.innerHTML=`<i>🌡</i><span>Hozir</span><b>${Math.round(r.current.temperature_2m)}° · ${(window.WCODE||{})[r.current.weather_code]||''} · 💨 ${Math.round(r.current.wind_speed_10m)} km/s</b>`;b2.insertBefore(d,$('oWk'))}).catch(()=>{});
+      const w=await wikiInfo(p);const wk=$('oWk');if(wk&&w)wk.innerHTML=`<p>${E(w.t)}</p><small>Manba: Vikipediya (${w.lang})</small>`})}
   el.onclick=async e=>{const b=e.target.closest('[data-i]');if(!b)return;const a=b.dataset.i;
     if(a==='x'){el.hidden=true;return}
     if(a==='sat'){satMap(lat,lon,place.name);return}
@@ -264,12 +281,12 @@ function satInfo(k){const s=SATS.find(x=>x.k===k);if(!s)return;const el=$('oInfo
 async function windOn(){if(!O.wind){O.wind={on:false,grid:null}}O.wind.on=true;const leg=$('oWindLeg')||(()=>{const d=document.createElement('div');d.id='oWindLeg';d.className='oWindLeg';$('nfO').appendChild(d);return d})();leg.hidden=false;leg.innerHTML='🌬 Shamol ma\'lumoti yuklanmoqda…';
   if(!O.wind.grid||Date.now()-O.wind.at>30*60000){try{const LA=[],LO=[];for(let la=-60;la<=70;la+=10)for(let lo=-180;lo<180;lo+=15){LA.push(la);LO.push(lo)}
       const r=await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${LA.join(',')}&longitude=${LO.join(',')}&current=wind_speed_10m,wind_direction_10m,temperature_2m&wind_speed_unit=ms`)).json();
-      const arr=Array.isArray(r)?r:[r];O.wind.grid=arr.map((x,i)=>{const sp=x.current.wind_speed_10m,d=x.current.wind_direction_10m*DEG;return{la:LA[i],lo:LO[i],u:-sp*Math.sin(d),v:-sp*Math.cos(d),sp,t:x.current.temperature_2m}});O.wind.at=Date.now()}
+      const arr=Array.isArray(r)?r:[r];if(arr.length!==LA.length||arr.some(x=>!x||!x.current))throw new Error('to\'liq emas');O.wind.grid=arr.map((x,i)=>{const sp=+x.current.wind_speed_10m||0,d=(+x.current.wind_direction_10m||0)*DEG;return{la:LA[i],lo:LO[i],u:-sp*Math.sin(d),v:-sp*Math.cos(d),sp,t:x.current.temperature_2m}});O.wind.at=Date.now()}
     catch(e){leg.innerHTML='🌬 Shamol ma\'lumoti olinmadi (internet?)';return}}
   if(!O.wind.on)return;buildWind();const mx=Math.max(...O.wind.grid.map(g=>g.sp));
   leg.innerHTML=`<b>🌬 Shamol oqimi · hozir</b><span class="sc"><i style="background:#3fa9ff"></i>0–5 <i style="background:#3fffd2"></i>5–10 <i style="background:#ffe14d"></i>10–15 <i style="background:#ff5a4d"></i>15+ m/s</span><small>Eng kuchli: ${mx.toFixed(0)} m/s · Har qanday nuqtani bosing → harorat va shamol</small>`}
 function windOff(){if(O.wind){O.wind.on=false;if(O.wind.mesh){O.earth.remove(O.wind.mesh);O.wind.mesh.geometry.dispose();O.wind.mesh=null}}const l=$('oWindLeg');if(l)l.hidden=true}
-function windAt(la,lo){const g=O.wind.grid;const fla=Math.max(-60,Math.min(70,la)),flo=((lo+180)%360+360)%360-180;
+function windAt(la,lo){const g=O.wind.grid;if(!g||!g.length)return{u:0,v:0,sp:0};const fla=Math.max(-60,Math.min(70,la)),flo=((lo+180)%360+360)%360-180;
   const i0=Math.min(13,Math.max(0,Math.floor((fla+60)/10))),j0=Math.floor((flo+180)/15)%24;const i1=Math.min(13,i0+1),j1=(j0+1)%24;const ty=Math.min(1,Math.max(0,(fla+60)/10-i0)),tx=((flo+180)/15)-Math.floor((flo+180)/15);
   const G=(i,j)=>g[i*24+j];const a=G(i0,j0),b=G(i0,j1),c=G(i1,j0),d=G(i1,j1);const m=(p,q,k)=>p+(q-p)*k;
   return{u:m(m(a.u,b.u,tx),m(c.u,d.u,tx),ty),v:m(m(a.v,b.v,tx),m(c.v,d.v,tx),ty)}}
