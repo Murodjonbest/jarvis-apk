@@ -142,7 +142,7 @@
     return { ct: 'multipart/form-data; boundary=' + bd, bytes: out };
   }
   async function groqWhisper(key, bytes, mime, name, lang) {
-    const fields = { model: 'whisper-large-v3', response_format: 'json' }; if (lang && lang !== 'auto') fields.language = lang;
+    const fields = { model: 'whisper-large-v3', response_format: 'json', temperature: '0', prompt: WHISPER_PROMPT }; if (lang && lang !== 'auto') fields.language = lang;
     const mp = await multipartBody(fields, { name, type: mime, bytes });
     // brauzer fetch (Groq CORS'ni qo'llaydi); bo'lmasa native (base64 orqali)
     try {
@@ -150,27 +150,31 @@
       const t = await r.text(); if (!r.ok) return { error: r.status + ' ' + t.slice(0, 200) }; return { text: (JSON.parse(t).text || '').trim() };
     } catch (e) {
       if (!(isNative && Http)) throw e;
-      const fd = { model: 'whisper-large-v3', response_format: 'json' }; if (lang && lang !== 'auto') fd.language = lang;
+      const fd = { model: 'whisper-large-v3', response_format: 'json', temperature: '0', prompt: WHISPER_PROMPT }; if (lang && lang !== 'auto') fd.language = lang;
       const r = await Http.request({ url: 'https://api.groq.com/openai/v1/audio/transcriptions', method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'multipart/form-data' }, dataType: 'formData',
         data: [{ type: 'base64File', key: 'file', value: bytesToB64(bytes), fileName: name, contentType: mime }, ...Object.entries(fd).map(([k, v]) => ({ type: 'string', key: k, value: v }))], readTimeout: 60000 });
       const j = typeof r.data === 'string' ? JSON.parse(r.data) : r.data; if (r.status >= 300) return { error: r.status + ' ' + JSON.stringify(j).slice(0, 200) }; return { text: (j.text || '').trim() };
     }
   }
-  async function stt(data, mime) {
-    const cfg = loadCfg(); const g = cfg.providers.find(p => p.id === 'groq'); const bytes = new Uint8Array(data);
-    if (!g || !g.key) {
-      const gm = cfg.providers.find(p => p.id === 'gemini');
-      if (!gm || !gm.key) return { error: 'Ovozni tanish uchun Groq yoki Google Gemini kaliti kerak (⚙ Modellar).' };
-      try {
-        const r = await fetchT('https://generativelanguage.googleapis.com/v1beta/models/' + (gm.models[0] || 'gemini-flash-latest') + ':generateContent', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': gm.key },
-          body: JSON.stringify({ contents: [{ parts: [{ inlineData: { mimeType: (mime || 'audio/wav').split(';')[0], data: bytesToB64(bytes) } }, { text: 'Bu audioda aytilgan gapni AYNAN yozib ber (o\'zbek lotin yozuvida; ruscha gap bo\'lsa ruscha). Hech qanday izoh, tarjima yoki qo\'shimcha so\'z yozma. Gap bo\'lmasa bo\'sh qoldir.' }] }], generationConfig: { temperature: 0 } }) }, 60000);
-        const t = await r.text(); if (!r.ok) return { error: 'Gemini STT: ' + r.status + ' ' + t.slice(0, 150) };
-        const j = JSON.parse(t); const parts = (((j.candidates || [])[0] || {}).content || {}).parts || [];
-        return { text: parts.map(x => x.text || '').join(' ').trim() };
-      } catch (err) { return { error: err.message }; }
+  // O'zbek tilini Gemini eng yaxshi taniydi — kalit bo'lsa birinchi u; bo'lmasa (yoki band bo'lsa) Groq Whisper
+  const STT_PROMPT = "Bu audioda o'zbek (lotin yozuvida) yoki rus tilida ovozli yordamchi Jarvis'ga berilgan buyruq yoki savol bor. Aytilgan gapni AYNAN, to'liq va to'g'ri imlo bilan yozib ber: o'zbekcha bo'lsa o'zbek lotin yozuvida (o', g', sh, ch, ng, ʼ belgilari bilan), ruscha bo'lsa ruscha. Tez-tez uchraydigan so'zlar: Jarvis, dalolatnoma, nazorat o'lchovi, smeta, MTT, MFY, tuman, viloyat, Telegram, Gmail, Drive, eslatma, Loyiha, Blender. Raqamlarni raqam bilan yoz. Hech qanday izoh, tarjima yoki qo'shimcha so'z yozma. Gap bo'lmasa yoki faqat shovqin bo'lsa — bo'sh qoldir.", WHISPER_PROMPT = "Jarvis, assalomu alaykum. Dalolatnoma, nazorat o'lchovi, smeta, MTT, MFY, Sirdaryo, Guliston, Yangiyer, Xovos, Boyovut. Eslatma qo'y, xabar yoz, Telegram, Gmail.";
+  function sttModel(gm) { const l = gm.models || []; return l.find(m => /flash/.test(m) && !/lite|image|tts|live|audio|thinking/i.test(m)) || l.find(m => !/image|tts|live/i.test(m)) || 'gemini-flash-latest'; }
+  async function geminiStt(key, model, bytes, mime) {
+    const mk = thin => JSON.stringify({ contents: [{ parts: [{ inlineData: { mimeType: (mime || 'audio/wav').split(';')[0], data: bytesToB64(bytes) } }, { text: STT_PROMPT }] }], generationConfig: Object.assign({ temperature: 0 }, thin ? { thinkingConfig: { thinkingBudget: 0 } } : {}) });
+    for (const thin of [true, false]) {
+      const r = await fetchT('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: mk(thin) }, 45000);
+      const t = await r.text(); if (r.status === 400 && thin) continue; if (!r.ok) return { error: 'Gemini STT: ' + r.status + ' ' + t.slice(0, 150) };
+      const j = JSON.parse(t); const parts = (((j.candidates || [])[0] || {}).content || {}).parts || [];
+      return { text: parts.filter(x => !x.thought).map(x => x.text || '').join(' ').trim() };
     }
-    try { return await groqWhisper(g.key, bytes, (mime || 'audio/wav').split(';')[0], /wav/.test(mime || '') ? 'audio.wav' : /mp4|aac/.test(mime || '') ? 'audio.mp4' : 'audio.webm', cfg.sttLang); }
-    catch (err) { return { error: err.message }; }
+    return { error: 'Gemini STT: 400' };
+  }
+  async function stt(data, mime) {
+    const cfg = loadCfg(); const bytes = new Uint8Array(data); const errs = [];
+    const gm = cfg.providers.find(p => p.id === 'gemini'), g = cfg.providers.find(p => p.id === 'groq');
+    if (gm && gm.key && gm.enabled !== false) { try { const r = await geminiStt(gm.key, sttModel(gm), bytes, mime); if (!r.error) return r; errs.push(r.error); } catch (err) { errs.push('Gemini: ' + err.message); } }
+    if (g && g.key) { try { const r = await groqWhisper(g.key, bytes, (mime || 'audio/wav').split(';')[0], /wav/.test(mime || '') ? 'audio.wav' : /mp4|aac/.test(mime || '') ? 'audio.mp4' : 'audio.webm', cfg.sttLang); if (!r.error) return r; errs.push('Groq: ' + r.error); } catch (err) { errs.push('Groq: ' + err.message); } }
+    return { error: errs.length ? errs.join(' | ') : 'Ovozni tanish uchun Google Gemini (eng yaxshisi) yoki Groq kaliti kerak (⚙ Modellar).' };
   }
 
   /* ---------- sozlamalar ---------- */

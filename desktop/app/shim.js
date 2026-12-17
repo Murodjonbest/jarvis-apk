@@ -61,40 +61,51 @@
   setTimeout(()=>{if(voskOn())voskLoad()},6000);
   /* ---- dictation: mic → speech segments → Groq Whisper ---- */
   function makeDictation(){
-    const L={partial:[],final:[],state:[]};let st='idle',stream=null,ctx=null,rec=null,raf=0,chunks=[],speaking=false,silentSince=0,lastFinal=0,noise=0.01,startedAt=0;
+    // Mikrofon PCM'ini to'g'ridan-to'g'ri olamiz: gapdan 0,6 s oldingi ovoz ham saqlanadi (birinchi so'z kesilmaydi),
+    // gap ichidagi pauzalar (1,4 s gacha) gapni bo'lmaydi, past ovoz kuchaytiriladi, 16 kHz WAV yuboriladi.
+    const L={partial:[],final:[],state:[]};let st='idle',stream=null,ctx=null,proc=null,src=null,raf=0,speaking=false,silentSince=0,speechStart=0,lastFinal=0,noise=0.006,startedAt=0,busy=Promise.resolve();
+    let SR=48000,pre=[],preLen=0,seg=[],segLen=0,voiced=0;
+    const PRE_S=0.6,SIL_MS=1400,MAX_S=45,MIN_VOICED_S=0.35;
     const emit=(k,v)=>L[k].forEach(f=>{try{f(v)}catch(e){}});
     const setState=(s,reason)=>{st=s;emit('state',{state:s,reason})};
-    async function flush(){if(!rec||rec.state!=='recording')return;const r=rec;await new Promise(res=>{r.onstop=res;r.stop()});
-      const blob=new Blob(chunks,{type:r.mimeType||'audio/webm'});chunks=[];if(blob.size<3500)return;
-      if(typeof W!=='undefined'&&W&&W.on&&window.voiceCheck&&!(await window.voiceCheck(blob))){emit('partial',{text:''});return}
-      let payload=await blob.arrayBuffer(),mt=blob.type;
-      try{const dec=await new AudioContext().decodeAudioData(payload.slice(0));
-        const len=Math.ceil(dec.duration*16000);const oc=new OfflineAudioContext(1,len,16000);const s=oc.createBufferSource();s.buffer=dec;s.connect(oc.destination);s.start();const r=await oc.startRendering();
-        const pcm=r.getChannelData(0);
-        // tejamkor tinglash: "Jarvis" kutilayotganda avval kompyuterning o'zida (internetsiz) tekshiramiz — yo'q bo'lsa internetga yubormaymiz
-        if(typeof W!=='undefined'&&W&&W.on&&!W.await&&voskOn()){const hit=await voskHasWake(pcm);if(hit===false){emit('partial',{text:''});return}}
-        emit('partial',{text:'🎙 tanilmoqda…'});const wav=new DataView(new ArrayBuffer(44+pcm.length*2));const W=(o,str)=>{for(let i=0;i<str.length;i++)wav.setUint8(o+i,str.charCodeAt(i))};
-        W(0,'RIFF');wav.setUint32(4,36+pcm.length*2,true);W(8,'WAVE');W(12,'fmt ');wav.setUint32(16,16,true);wav.setUint16(20,1,true);wav.setUint16(22,1,true);wav.setUint32(24,16000,true);wav.setUint32(28,32000,true);wav.setUint16(32,2,true);wav.setUint16(34,16,true);W(36,'data');wav.setUint32(40,pcm.length*2,true);
-        for(let i=0;i<pcm.length;i++){const v=Math.max(-1,Math.min(1,pcm[i]));wav.setInt16(44+i*2,v<0?v*32768:v*32767,true)}payload=wav.buffer;mt='audio/wav'}catch(e){}
-      const res=await N.stt(payload,mt);
-      if(res.error){emit('partial',{text:''});console.warn(res.error);if(/Groq/.test(res.error))showErr(res.error);return}
-      const t=(res.text||'').replace(/^[\s.]+|[\s]+$/g,'');if(t&&!/^(\.|продолжение следует|subtitles|thank you\.?)$/i.test(t)){lastFinal=Date.now();emit('final',{text:t})}else emit('partial',{text:''})}
     function showErr(m){try{if(typeof showToast==='function')showToast(m,'MIKROFON')}catch(e){}}
-    function newRec(){chunks=[];rec=new MediaRecorder(stream,{mimeType:MediaRecorder.isTypeSupported('audio/webm;codecs=opus')?'audio/webm;codecs=opus':''});rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};rec.start(250)}
-    function loop(an,buf){an.getFloatTimeDomainData(buf);let s=0;for(const v of buf)s+=v*v;const rms=Math.sqrt(s/buf.length);const now=Date.now();
-      if(!speaking)noise=noise*0.97+rms*0.03;const thr=Math.max(0.012,noise*2.8);
-      if(rms>thr){if(!speaking){speaking=true;newRec();emit('partial',{text:'🎙 …'})}silentSince=0}
-      else if(speaking){if(!silentSince)silentSince=now;if(now-silentSince>900||(rec&&now-startedAt>60000)){speaking=false;silentSince=0;flush()}}
-      const wake=(typeof W!=='undefined'&&W&&W.on);
-      if(!wake&&!speaking&&lastFinal&&now-lastFinal>2200){api.stop();return}
+    function to16k(chunks,len){const out=new Float32Array(Math.floor(len*16000/SR));const r=SR/16000;let ci=0,co=0,cur=chunks[0]||new Float32Array(0);
+      const at=i=>{while(i>=co+cur.length&&ci<chunks.length-1){co+=cur.length;ci++;cur=chunks[ci]}return cur[i-co]||0};
+      for(let i=0;i<out.length;i++){const s0=Math.floor(i*r),s1=Math.max(s0+1,Math.floor((i+1)*r));let acc=0;for(let k=s0;k<s1;k++)acc+=at(k);out[i]=acc/(s1-s0)}return out}
+    function wavOf(pcm){let pk=0;for(let i=0;i<pcm.length;i++){const v=Math.abs(pcm[i]);if(v>pk)pk=v}const g=pk>0.0005?Math.min(12,0.89/pk):1;
+      const wav=new DataView(new ArrayBuffer(44+pcm.length*2));const W=(o,str)=>{for(let i=0;i<str.length;i++)wav.setUint8(o+i,str.charCodeAt(i))};
+      W(0,'RIFF');wav.setUint32(4,36+pcm.length*2,true);W(8,'WAVE');W(12,'fmt ');wav.setUint32(16,16,true);wav.setUint16(20,1,true);wav.setUint16(22,1,true);wav.setUint32(24,16000,true);wav.setUint32(28,32000,true);wav.setUint16(32,2,true);wav.setUint16(34,16,true);W(36,'data');wav.setUint32(40,pcm.length*2,true);
+      for(let i=0;i<pcm.length;i++){const v=Math.max(-1,Math.min(1,pcm[i]*g));wav.setInt16(44+i*2,v<0?v*32768:v*32767,true)}return wav.buffer}
+    async function send(chunks,len,vo){
+      if(vo<MIN_VOICED_S*SR){emit('partial',{text:''});return}
+      const pcm=to16k(chunks,len);const buf=wavOf(pcm);const blob=new Blob([buf],{type:'audio/wav'});
+      if(typeof W!=='undefined'&&W&&W.on&&window.voiceCheck&&!(await window.voiceCheck(blob))){emit('partial',{text:''});return}
+      // tejamkor tinglash: "Jarvis" kutilayotganda avval qurilmaning o'zida (internetsiz) tekshiramiz
+      if(typeof W!=='undefined'&&W&&W.on&&!W.await&&voskOn()){const hit=await voskHasWake(pcm);if(hit===false){emit('partial',{text:''});return}}
+      emit('partial',{text:'🎙 tanilmoqda…'});
+      const res=await N.stt(buf,'audio/wav');
+      if(res.error){emit('partial',{text:''});console.warn(res.error);showErr('Ovoz tanilmadi: '+String(res.error).slice(0,160));return}
+      const t=(res.text||'').replace(/^[\s.]+|[\s]+$/g,'');if(t&&!/^(\.|продолжение следует|subtitles|thank you\.?|субтитры.*)$/i.test(t)){lastFinal=Date.now();emit('final',{text:t})}else emit('partial',{text:''})}
+    function cut(){const c=seg,l=segLen,v=voiced;seg=[];segLen=0;voiced=0;speaking=false;silentSince=0;busy=busy.then(()=>send(c,l,v)).catch(e=>console.warn(e))}
+    function onAudio(x){const f=new Float32Array(x);let s=0;for(let i=0;i<f.length;i++)s+=f[i]*f[i];const rms=Math.sqrt(s/f.length);const now=Date.now();
+      if(!speaking)noise=Math.min(0.05,noise*0.95+rms*0.05);const thr=Math.max(0.006,noise*2.2),loud=rms>thr;
+      if(speaking){seg.push(f);segLen+=f.length;if(loud){voiced+=f.length;silentSince=0}else if(!silentSince)silentSince=now;
+        if((silentSince&&now-silentSince>SIL_MS)||segLen>MAX_S*SR)cut()}
+      else{pre.push(f);preLen+=f.length;while(preLen-pre[0].length>PRE_S*SR){preLen-=pre[0].length;pre.shift()}
+        if(loud){speaking=true;speechStart=now;seg=pre;segLen=preLen;voiced=f.length;pre=[];preLen=0;silentSince=0;emit('partial',{text:'🎙 eshityapman…'})}}}
+    function watch(){const now=Date.now();const wake=(typeof W!=='undefined'&&W&&W.on);
+      if(!wake&&!speaking&&lastFinal&&now-lastFinal>2600){api.stop();return}
       if(!wake&&!speaking&&!lastFinal&&now-startedAt>15000){api.stop();return}
-      raf=setTimeout(()=>loop(an,buf),30)}
+      raf=setTimeout(watch,120)}
     const api={
-      start(){if(st==='listening')return Promise.resolve();startedAt=Date.now();lastFinal=0;
-        return navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}}).then(s=>{stream=s;ctx=new AudioContext();const src=ctx.createMediaStreamSource(s);const an=ctx.createAnalyser();an.fftSize=2048;src.connect(an);
-          setState('listening');try{N.wakeBusy&&N.wakeBusy(true)}catch(e){}loop(an,new Float32Array(an.fftSize))}).catch(e=>{throw err('not_granted','Mikrofonga ruxsat yo\'q: '+e.message)})},
-      async stop(){if(st!=='listening')return;clearTimeout(raf);if(speaking){speaking=false;await flush()}
-        try{stream.getTracks().forEach(t=>t.stop())}catch(e){}try{ctx.close()}catch(e){}try{N.wakeBusy&&N.wakeBusy(false)}catch(e){}setState('idle','stopped')},
+      start(){if(st==='listening')return Promise.resolve();startedAt=Date.now();lastFinal=0;pre=[];preLen=0;seg=[];segLen=0;voiced=0;speaking=false;noise=0.006;
+        return navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}}).then(s=>{stream=s;ctx=new (window.AudioContext||window.webkitAudioContext)();SR=ctx.sampleRate;
+          src=ctx.createMediaStreamSource(s);proc=ctx.createScriptProcessor(2048,1,1);proc.onaudioprocess=e=>{if(st==='listening')onAudio(e.inputBuffer.getChannelData(0))};
+          const mute=ctx.createGain();mute.gain.value=0;src.connect(proc);proc.connect(mute);mute.connect(ctx.destination);try{ctx.resume()}catch(e){}
+          setState('listening');try{N.wakeBusy&&N.wakeBusy(true)}catch(e){}watch()}).catch(e=>{throw err('not_granted','Mikrofonga ruxsat yo\'q: '+e.message)})},
+      async stop(){if(st!=='listening')return;clearTimeout(raf);if(speaking)cut();st='stopping';
+        try{proc&&(proc.onaudioprocess=null);src&&src.disconnect();proc&&proc.disconnect()}catch(e){}
+        try{stream.getTracks().forEach(t=>t.stop())}catch(e){}try{ctx.close()}catch(e){}await busy;try{N.wakeBusy&&N.wakeBusy(false)}catch(e){}setState('idle','stopped')},
       onPartial(f){L.partial.push(f)},onFinal(f){L.final.push(f)},onState(f){L.state.push(f)}};
     return api}
 
