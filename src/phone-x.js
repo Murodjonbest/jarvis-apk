@@ -129,7 +129,7 @@
     if (!(await askSend(an, (saved ? 'Saqlangan xabarlar' : to) + (folder ? ' · «' + folder + '» papkasi' : ''), (text || '') + (f ? (text ? '\n' : '') + '📎 ' + f.name : '')))) return { ok: false, error: 'Foydalanuvchi rad etdi' };
     // 2-yo'l: papka aytilgan bo'lsa yoki matn bo'lsa — ilovaning o'zida (eng ishonchli: guruhlar, papkalar)
     if (!f && (folder || /telegram|whatsapp|viber|imo|messenger/.test(pkg))) {
-      const r = await directChat(pkg, to, text, folder, saved); if (r.ok || !/topilmadi/.test(r.error || '')) return r;
+      let r; try { r = await directChat(pkg, to, text, folder, saved); } catch (e) { r = { ok: false, error: 'topilmadi: ' + e.message }; } if (r.ok || !/topilmadi/.test(r.error || '')) return r;
       if (folder) return r;
     }
     // ulashish oynasi orqali (fayllar va boshqa ilovalar)
@@ -390,6 +390,11 @@
     if (typeof HOT_CORE !== 'undefined') ['files', 'health'].forEach(n => HOT_CORE.includes(n) || HOT_CORE.push(n));
     const _lt = localTools; localTools = function () { const t = _lt.apply(this, arguments); return t.concat([filesT, healthT].filter(x => !t.some(y => y && y.name === x.name))); };
   } catch (e) { console.warn('phone-x tools', e); }
+
+  // kontakt ismlari — nutqni tanish va tahrirlovchi ularni to'g'ri yozishi uchun
+  setTimeout(async () => { try { const st = await P.status(); if (!st.contacts) return; const L = await ph.contacts(); const seen = new Set(), out = [];
+    for (const c of L) { const n = String(c.name || '').trim(); const k = norm(n); if (n && !seen.has(k) && !/^\+?\d/.test(n)) { seen.add(k); out.push(n); } }
+    localStorage.setItem('jarvis_stt_names', JSON.stringify(out.slice(0, 400))); } catch (e) {} }, 7000);
 
   /* ================= 6. Tez ovozli buyruqlar ================= */
   const Q = "['ʻ’‘`]?";

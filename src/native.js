@@ -241,14 +241,41 @@
   // ovoz uchun eng tezi: Flash-Lite (o'ylashsiz)
   function sttModel(gm) { const l = gm.models || []; return l.find(m => /flash-lite/.test(m)) || l.find(m => /flash/.test(m) && !/image|tts|live|audio|thinking/i.test(m)) || 'gemini-flash-lite-latest'; }
   async function geminiStt(key, model, bytes, mime) {
-    const mk = thin => JSON.stringify({ contents: [{ parts: [{ inlineData: { mimeType: (mime || 'audio/wav').split(';')[0], data: bytesToB64(bytes) } }, { text: STT_PROMPT }] }], generationConfig: Object.assign({ temperature: 0 }, thin ? { thinkingConfig: { thinkingBudget: 0 } } : {}) });
+    const nm = sttNames(); const P2 = STT_PROMPT + (nm ? ' Foydalanuvchi kontaktlaridagi ismlar (shularga o\'xshasa, aynan shunday yoz): ' + nm + '.' : '');
+    const mk = thin => JSON.stringify({ contents: [{ parts: [{ inlineData: { mimeType: (mime || 'audio/wav').split(';')[0], data: bytesToB64(bytes) } }, { text: P2 }] }], generationConfig: Object.assign({ temperature: 0 }, thin ? { thinkingConfig: { thinkingBudget: 0 } } : {}) });
     for (const thin of [true, false]) {
       const r = await fetchT('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: mk(thin) }, 45000);
       const t = await r.text(); if (r.status === 400 && thin) continue; if (!r.ok) return { error: 'Gemini STT: ' + r.status + ' ' + t.slice(0, 150) };
       const j = JSON.parse(t); const parts = (((j.candidates || [])[0] || {}).content || {}).parts || [];
-      return { text: parts.filter(x => !x.thought).map(x => x.text || '').join(' ').trim() };
+      return { text: parts.filter(x => !x.thought).map(x => x.text || '').join(' ').trim(), via: 'gemini' };
     }
     return { error: 'Gemini STT: 400' };
+  }
+  function sttNames() { try { return (JSON.parse(localStorage.getItem('jarvis_stt_names') || '[]') || []).slice(0, 250).join(', '); } catch (e) { return ''; } }
+  /* Nutqni tanish natijasini adabiy o'zbek tiliga tuzatish (q/k, g'/g, sh/s, x/h, o'/u, ismlar) */
+  const FIX_PROMPT = "Sen o'zbek tilidagi NUTQNI TANISH natijasini tuzatuvchisan. Matn telefon mikrofonidan avtomatik yozib olingan — ovozli yordamchi Jarvis'ga berilgan buyruq yoki savol. Unda eshitishdagi xatolar bo'ladi: q↔k, g'↔g↔x, sh↔s↔ch, x↔h, o'↔u↔o, i↔y, ng↔n, so'zlar noto'g'ri bo'linadi yoki qo'shilib ketadi, o'xshash eshitiladigan boshqa so'z yoziladi, ruscha harflar aralashadi.\n" +
+    "VAZIFA: gapning asl ma'nosini kontekstdan tiklab, SOF O'ZBEK ADABIY TILIDA, lotin imlosida (o', g', sh, ch, ng, tutuq belgisi ') qayta yoz. Ismlar, joy nomlari, ilova nomlarini (Telegram, WhatsApp, Instagram, YouTube, Gmail) to'g'ri yoz; ism kontaktlar ro'yxatidagisiga o'xshasa — aynan o'shani yoz.\n" +
+    "QOIDALAR: ma'no qo'shma, savolga javob berma, tarjima qilma, izoh yozma. Ruscha gap bo'lsa — ruscha qoldir. Matn to'g'ri bo'lsa — o'zgartirmay qaytar. FAQAT tuzatilgan matnni bitta qatorda qaytar.\n" +
+    "MISOLLAR: «fanarni yo» → «Fonarni yoq» · «akmalka tilefon kil» → «Akmalga telefon qil» · «telegiramda dostlarim gruppasiga salom de yoz» → «Telegramda do'stlarim guruhiga salom deb yoz» · «ertaga soat tokkizda obektga kelaman» → «Ertaga soat to'qqizda obyektga boraman» · «obhavo kanaqa» → «Ob-havo qanaqa?»";
+  async function fixUz(text) {
+    const t = String(text || '').replace(/\s+/g, ' ').trim(); if (t.length < 4 || /^[\d\s+()-]+$/.test(t)) return { text: t };
+    const cfg = loadCfg(); const gm = cfg.providers.find(p => p.id === 'gemini'), g = cfg.providers.find(p => p.id === 'groq');
+    const nm = sttNames(); const user = (nm ? 'KONTAKTLARDAGI ISMLAR: ' + nm + '\n\n' : '') + 'MATN: ' + t;
+    const clean = r => { let x = String(r || '').trim().split('\n').filter(Boolean)[0] || ''; x = x.replace(/^(matn|tuzatilgan( matn)?|natija)\s*:\s*/i, '').replace(/^[«"'“]+|[»"'”]+$/g, '').trim();
+      return x && x.length <= t.length * 2 + 25 && x.length >= Math.min(3, t.length) ? x : t; };
+    try {
+      if (gm && gm.key && gm.enabled !== false) {
+        const r = await fetchT('https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': gm.key },
+          body: JSON.stringify({ systemInstruction: { parts: [{ text: FIX_PROMPT }] }, contents: [{ role: 'user', parts: [{ text: user }] }], generationConfig: { temperature: 0, maxOutputTokens: 300, thinkingConfig: { thinkingBudget: 0 } } }) }, 3500);
+        if (r.ok) { const j = await r.json(); const pt = ((((j.candidates || [])[0] || {}).content || {}).parts || []).filter(x => !x.thought).map(x => x.text || '').join(''); if (pt) return { text: clean(pt), via: 'gemini' }; }
+      }
+      if (g && g.key) {
+        const r = await fetchT('https://api.groq.com/openai/v1/chat/completions', { method: 'POST', headers: { Authorization: 'Bearer ' + g.key, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model: 'llama-3.3-70b-versatile', temperature: 0, max_tokens: 300, messages: [{ role: 'system', content: FIX_PROMPT }, { role: 'user', content: user }] }) }, 3500);
+        if (r.ok) { const j = await r.json(); const c = ((j.choices || [])[0] || {}).message; if (c && c.content) return { text: clean(c.content), via: 'groq' }; }
+      }
+    } catch (e) {}
+    return { text: t };
   }
   async function stt(data, mime) {
     const cfg = loadCfg(); const bytes = new Uint8Array(data); const errs = [];
@@ -853,7 +880,7 @@
     gSetClient: A(({ clientId, clientSecret }) => { const c = gcfg(); if (/^JRV1:/.test((clientId || '').trim())) { try { const j = JSON.parse(b64d(clientId.trim().slice(5))); clientId = j.i; clientSecret = j.s; } catch (er) {} } if (clientId) c.clientId = clientId.trim(); if (clientSecret && !clientSecret.startsWith('••')) c.clientSecret = clientSecret.trim(); sgcfg(c); return true; }),
     gStatus: A(() => { const t = readTok(); const sc = (t && t.scope) || ''; const c = gcfg(); return { configured: !!(c.clientId && c.clientSecret), loggedIn: !!(t && t.refresh_token), email: t && t.email || '', gmail: /gmail/.test(sc), calendar: /calendar/.test(sc), drive: /auth\/drive/.test(sc) || (t && !t.scope) }; }),
     gLogin: A(gLogin), keysSync: A(keysSync), gLogout: A(() => { LS.set('gtok', null); return true; }), gPull: A(gPull), gPush: A(gPush),
-    ttsGemini: A(ttsGemini), azureTts: A(azureTts), azureCfg: A(azureCfg), pcRemote: A(pcRemote), ttsCfg: A(ttsCfg), secExport: A(secExport), secImport: A(secImport),
+    ttsGemini: A(ttsGemini), fixUz: A(fixUz), azureTts: A(azureTts), azureCfg: A(azureCfg), pcRemote: A(pcRemote), ttsCfg: A(ttsCfg), secExport: A(secExport), secImport: A(secImport),
     pc: A(pc), web: A(web), http: A(async x => { try { return await httpReq(x || {}); } catch (er) { return { error: er.message }; } }),
     openInApp: A(u => openExt(u)), ttsAzure: A(async ({ key, region, voice, text, rate }) => {
       try { const lang = (voice || 'uz-UZ-SardorNeural').split('-').slice(0, 2).join('-'); const pct = Math.round(((rate || 1) - 1) * 100);

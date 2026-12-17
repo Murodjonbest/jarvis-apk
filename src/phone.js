@@ -300,8 +300,8 @@
 #phSet input[type=range]{width:100%;accent-color:#3fd2ff}#phSet .ex{font-size:12.5px;color:#a9cfe0;line-height:1.55;margin-top:6px}
 </style><div class="ps"><h3>📱 Telefon boshqaruvi</h3><p class="s">Jarvis telefoningizni ovozli buyruq bilan boshqarishi uchun quyidagi ruxsatlarni bir marta yoqing.</p><div id="phRows"></div>
 <div class="r" style="display:block"><b>🗣 Jarvis ovozi</b>
-<small>Eng sifatli o'zbekcha ovoz — <b>Microsoft Madina / Sardor</b> (rasmiy Azure Speech, bepul tarif: oyiga 500 ming belgi). Kalit bo'lmasa telefonga <b>RHVoice</b> o'rnating — o'zbekcha, internetsiz, tez.</small>
-<div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0" id="phSrc"><button class="g" data-src="auto">Avto</button><button class="g" data-src="azure">Microsoft</button><button class="g" data-src="local">Telefon (RHVoice)</button><button class="g" data-src="gemini">Gemini</button></div>
+<small>Jarvis faqat <b>Madina</b> yoki <b>Sardor</b> ovozida, adabiy talaffuz bilan gapiradi (Microsoft, rasmiy Azure Speech — bepul tarif: oyiga 500 ming belgi). Telefonda bu ovoz uchun bir marta bepul kalit kiritiladi. Kalit bo'lmasa vaqtincha <b>RHVoice</b> (o'zbekcha, internetsiz).</small>
+<div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0" id="phSrc"><button class="g" data-src="auto">Avto</button><button class="g" data-src="azure">Microsoft</button><button class="g" data-src="local">Telefon (RHVoice)</button></div>
 <div style="display:flex;gap:6px;margin-bottom:6px"><button class="g" data-vv="uz-UZ-MadinaNeural">👩 Madina</button><button class="g" data-vv="uz-UZ-SardorNeural">👨 Sardor</button></div>
 <input id="phAzKey" type="password" placeholder="Azure Speech kaliti (KEY 1)" style="width:100%;box-sizing:border-box;padding:9px 10px;border-radius:10px;border:1px solid rgba(139,233,255,.3);background:rgba(0,0,0,.3);color:#fff;margin-bottom:6px">
 <input id="phAzReg" placeholder="Mintaqa (Region), masalan: westeurope" style="width:100%;box-sizing:border-box;padding:9px 10px;border-radius:10px;border:1px solid rgba(139,233,255,.3);background:rgba(0,0,0,.3);color:#fff;margin-bottom:6px">
@@ -310,6 +310,8 @@
 <div id="phAzHelp" hidden style="font-size:12.5px;line-height:1.5;color:#cfe9f5;margin-top:8px">1) <b>portal.azure.com</b> ga kiring (Microsoft hisobi).<br>2) Qidiruvda <b>«Speech services»</b> → <b>Create</b>. Pricing tier: <b>Free F0</b>, Region: masalan <b>West Europe</b>.<br>3) Yaratilgach <b>«Keys and Endpoint»</b> bo'limidan <b>KEY 1</b> va <b>Location/Region</b> ni nusxalab, shu yerga qo'ying.</div>
 <div class="r" style="margin-top:10px;background:none"><i>📱</i><div class="t"><b>RHVoice (telefon ovozi)</b><small id="phRhSt">tekshirilmoqda…</small></div><button class="g" data-ps="rh">O'rnatish</button></div>
 <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="g" data-ps="rhopen">RHVoice'da o'zbek ovozini yuklash</button><button class="g" data-ps="rhre">Qayta tekshirish</button><button class="g" data-ps="vtest">🔊 Sinab ko'rish</button></div></div>
+<div class="r" style="display:block"><b>🎙 Gapimni tanish</b><small>«Aniq» — gapingizni Gemini taniydi (o'zbekchani, q/sh/gʻ va ismlarni ancha to'g'ri yozadi, ~1 soniya). «Tez» — telefonning o'zi (darhol, lekin xatoliroq). Tahrirlovchi tanilgan matnni sof adabiy o'zbek tiliga to'g'rilaydi.</small>
+<div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0" id="phStt"><button class="g" data-stt="aniq">🎯 Aniq (Gemini)</button><button class="g" data-stt="tez">⚡ Tez (telefon)</button><button class="g" data-fix="1">✎ Tahrirlovchi</button></div><small id="phSttSt"></small></div>
 <div class="r" style="display:block"><b>🔊 Jarvis ovozi kuchi: <span id="phVb"></span></b><input type="range" id="phBoost" min="60" max="300" step="10">
 <small>Gapirganda telefon ovozi kamida <span id="phVm"></span>% gacha ko'tariladi</small><input type="range" id="phVmin" min="0" max="100" step="5"></div>
 <div class="ex"><b>Misollar:</b> «Fonarni yoq» · «Akmal Karimovga qo'ng'iroq qil» · «Telegramda kim nima yozdi?» · «Dilshodga "5 daqiqada chiqaman" deb javob yoz» · «Telegramda Anvarga shu faylni tashla» · «Ertaga 6:30 ga budilnik qo'y» · «Ovozni balandlat» · «Instagramni och»</div>
@@ -340,6 +342,8 @@
         if (k === 'rhopen' && UZ) await UZ.open({ which: 'rhvoice' });
         if (k === 'rhre') await rhCheck(true);
         if (k === 'vtest') { try { speak("Assalomu alaykum, ser. Bugun ob'yektga soat to'qqizda boramiz. Hujjatlar tayyor, o'lchov natijalari jadvalga kiritildi.", { force: true }); } catch (e) {} }
+        const sx = e.target.closest('[data-stt]'); if (sx) { localStorage.setItem('jarvis_stt_mode', sx.dataset.stt); markSrc(); }
+        if (e.target.closest('[data-fix]')) { localStorage.setItem('jarvis_stt_fix', localStorage.getItem('jarvis_stt_fix') === '0' ? '1' : '0'); markSrc(); }
         const sv = e.target.closest('[data-src]'); if (sv) { localStorage.setItem('jarvis_tts_src', sv.dataset.src); markSrc(); }
         const vv = e.target.closest('[data-vv]'); if (vv && NN.azureCfg) { await NN.azureCfg({ voice: vv.dataset.vv }); markSrc(); try { speak(vv.dataset.vv.includes('Sardor') ? 'Men Sardorman.' : 'Men Madinaman.', { force: true }); } catch (e) {} }
       });
@@ -353,7 +357,11 @@
     const vb = Math.round((window.jvBoost ? jvBoost() : 1.7) * 100), vm = parseInt(localStorage.getItem('jarvis_vmin') || '80', 10);
     $('phBoost').value = vb; $('phVb').textContent = vb + '%'; $('phVmin').value = vm; $('phVm').textContent = vm;
     await fill(); markSrc(); rhCheck(false);
-    async function markSrc() { const cur = localStorage.getItem('jarvis_tts_src') || 'auto'; document.querySelectorAll('#phSrc [data-src]').forEach(b => b.className = b.dataset.src === cur ? '' : 'g');
+    async function markSrc() { if (localStorage.getItem('jarvis_tts_src') === 'gemini') localStorage.setItem('jarvis_tts_src', 'auto');
+      const sm = window.jvSttMode ? jvSttMode() : 'tez', fx = localStorage.getItem('jarvis_stt_fix') !== '0';
+      document.querySelectorAll('#phStt [data-stt]').forEach(b => b.className = b.dataset.stt === sm ? '' : 'g'); const fb = document.querySelector('#phStt [data-fix]'); if (fb) { fb.className = fx ? '' : 'g'; fb.textContent = '✎ Tahrirlovchi: ' + (fx ? 'yoqiq' : "o'chiq"); }
+      const ss = $('phSttSt'); if (ss) ss.textContent = sm === 'aniq' && !window.__gemOk ? "⚠ «Aniq» uchun ⚙ Modellar oynasida bepul Gemini kaliti kerak — hozircha telefonning o'zi ishlatiladi." : '';
+      const cur = localStorage.getItem('jarvis_tts_src') || 'auto'; document.querySelectorAll('#phSrc [data-src]').forEach(b => b.className = b.dataset.src === cur ? '' : 'g');
       let az = {}; try { az = NN.azureCfg ? await NN.azureCfg() : {}; } catch (e) {}
       document.querySelectorAll('#phSet [data-vv]').forEach(b => b.className = b.dataset.vv === az.voice ? '' : 'g');
       if (az.region) $('phAzReg').placeholder = 'Mintaqa: ' + az.region; $('phAzKey').placeholder = az.has ? 'Kalit saqlangan ' + az.keyTail + ' (almashtirish uchun yangisini yozing)' : 'Azure Speech kaliti (KEY 1)';

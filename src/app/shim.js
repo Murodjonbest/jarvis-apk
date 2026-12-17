@@ -70,6 +70,16 @@
   /* ---- dictation: mic → speech segments → Groq Whisper ---- */
   // Telefonda: Android'ning o'zidagi nutqni tanish (Google, uz-UZ) — gapirayotganda so'zlar darhol chiqadi,
   // yozib olib internetga yuborish yo'q. Mavjud bo'lmasa — yozib olib Gemini/Groq'ga yuborish (makeDictation).
+  // tanilgan matnni adabiy o'zbekchaga tuzatish (fon "Jarvis" kutish shovqinini emas — faqat haqiqiy buyruqni)
+  async function fixFinal(t){try{if(!N.fixUz||!t)return t;const W0=(typeof W!=='undefined'&&W)?W:null;
+    if(W0&&W0.on&&!W0.await&&!/jarvis|jervis|жарвис|джарвис|jarvis/i.test(t))return t;if(localStorage.getItem('jarvis_stt_fix')==='0')return t;
+    const r=await Promise.race([N.fixUz(t),new Promise(z=>setTimeout(()=>z(null),3800))]);return r&&r.text?r.text:t}catch(e){return t}}
+  window.jvFixUz=fixFinal;
+  const hasGemKey=()=>{try{const c=JSON.parse(localStorage.getItem('jn_cfg')||'{}');return (c.providers||[]).some(p=>p.id==='gemini'&&p.enabled!==false&&(p.hasKey||p.key))}catch(e){return false}};
+  // telefonda: "aniq" — yozib olib Gemini taniydi (o'zbekchani yaxshi biladi), "tez" — Google'ning o'zi (darhol, lekin xatoliroq)
+  const sttMode=()=>{try{const m=localStorage.getItem('jarvis_stt_mode')||'auto';return m==='auto'?(window.__gemOk?'aniq':'tez'):m}catch(e){return'tez'}};
+  window.jvSttMode=sttMode;
+  const gemChk=()=>{try{Promise.resolve(N.getCfg?N.getCfg():null).then(c=>{window.__gemOk=!!(c&&(c.providers||[]).some(p=>p.id==='gemini'&&p.enabled!==false&&p.hasKey))||hasGemKey()}).catch(()=>{window.__gemOk=hasGemKey()})}catch(e){window.__gemOk=hasGemKey()}};gemChk();setInterval(gemChk,60000);
   function makeSmartDictation(){
     const CE=window.capacitorExports||{};let SP=null;try{if(CE.Capacitor&&CE.Capacitor.isNativePlatform&&CE.Capacitor.isNativePlatform()&&CE.registerPlugin)SP=CE.registerPlugin('Speech')}catch(e){}
     const rec=makeDictation();if(!SP)return rec;
@@ -78,7 +88,7 @@
     rec.onPartial(v=>{if(mode==='rec')emit('partial',v)});rec.onFinal(v=>{if(mode==='rec')emit('final',v)});rec.onState(v=>{if(mode==='rec')emit('state',v)});
     let hooked=false;function hook(){if(hooked)return;hooked=true;
       SP.addListener('partial',e=>{if(mode==='nat'&&e&&e.text)emit('partial',{text:e.text})});
-      SP.addListener('final',e=>{if(mode==='nat'&&e&&e.text){lastFinal=Date.now();emit('final',{text:e.text})}});
+      SP.addListener('final',e=>{if(mode==='nat'&&e&&e.text){lastFinal=Date.now();const raw=e.text;emit('partial',{text:raw+' ✎'});fixFinal(raw).then(t=>emit('final',{text:t,raw}))}});
       SP.addListener('state',e=>{if(mode!=='nat'||!e)return;if(e.state==='idle'){
         const wake=(typeof W!=='undefined'&&W&&W.on);
         if(want&&wake){clearTimeout(restartT);restartT=setTimeout(()=>{if(want)SP.start({lang:lang(),silenceMs:700}).catch(()=>{})},150);return}
@@ -86,7 +96,7 @@
     let natOk=null;async function canNat(){if(natOk!==null)return natOk;try{const a=await SP.available();natOk=!!(a&&a.available)}catch(e){natOk=false}return natOk}
     const api={
       async start(){if(on)return;
-        if(await canNat()){hook();mode='nat';want=true;on=true;
+        if(sttMode()!=='aniq'&&await canNat()){hook();mode='nat';want=true;on=true;
           try{await SP.start({lang:lang(),silenceMs:800});try{N.wakeBusy&&N.wakeBusy(true)}catch(e){}emit('state',{state:'listening'});emit('partial',{text:''});return}
           catch(e){on=false;want=false;if(/not_granted/.test(String(e&&e.message||e))){natOk=null;try{await navigator.mediaDevices.getUserMedia({audio:true}).then(s=>s.getTracks().forEach(t=>t.stop()))}catch(er){throw err('not_granted','Mikrofonga ruxsat yo\'q')}return api.start()}natOk=false}}
         mode='rec';on=true;try{await rec.start()}catch(e){on=false;throw e}},
@@ -118,7 +128,7 @@
       emit('partial',{text:'🎙 tanilmoqda…'});
       const res=await N.stt(buf,'audio/wav');
       if(res.error){emit('partial',{text:''});console.warn(res.error);showErr('Ovoz tanilmadi: '+String(res.error).slice(0,160));return}
-      const t=(res.text||'').replace(/^[\s.]+|[\s]+$/g,'');if(t&&!/^(\.|продолжение следует|subtitles|thank you\.?|субтитры.*)$/i.test(t)){lastFinal=Date.now();emit('final',{text:t})}else emit('partial',{text:''})}
+      let t=(res.text||'').replace(/^[\s.]+|[\s]+$/g,'');if(t&&!/^(\.|продолжение следует|subtitles|thank you\.?|субтитры.*)$/i.test(t)){if(res.via!=='gemini'){emit('partial',{text:t+' ✎'});t=await fixFinal(t)}lastFinal=Date.now();emit('final',{text:t})}else emit('partial',{text:''})}
     function cut(){const c=seg,l=segLen,v=voiced;seg=[];segLen=0;voiced=0;speaking=false;silentSince=0;busy=busy.then(()=>send(c,l,v)).catch(e=>console.warn(e))}
     function onAudio(x){const f=new Float32Array(x);let s=0;for(let i=0;i<f.length;i++)s+=f[i]*f[i];const rms=Math.sqrt(s/f.length);const now=Date.now();
       if(!speaking)noise=Math.min(0.05,noise*0.95+rms*0.05);const thr=Math.max(0.006,noise*2.2),loud=rms>thr;
@@ -342,7 +352,22 @@
     u.voice=uzv||ruv||vs.find(v=>/^(kk|tr)/i.test(v.lang))||null;if(!uzv&&ruv&&typeof window.uzToCyr==='function'){try{u.text=window.uzToCyr(text,true)}catch(e){}}if(u.voice)u.lang=u.voice.lang;u.rate=T.rate;u.onend=u.onerror=res;speechSynthesis.speak(u);setTimeout(res,Math.min(120000,text.length*95/T.rate+3000))})}
   // birinchi bo'lak qisqa (1 gap) — ovoz darhol boshlanadi; qolganlari u gapirib turganda tayyorlanadi
   function parts(text){const out=[];let cur='';(text.match(/[^.!?…]+[.!?…]*\s*/g)||[text]).forEach(p=>{const lim=out.length?450:150;if((cur+p).length>lim&&cur){out.push(cur);cur=''}cur+=p});if(cur.trim())out.push(cur);return out}
-  const tts={async speak(arg,o){const lines=typeof arg==='string'?[{text:arg,...(o||{})}]:arg;const text=lines.map(l=>l.text).join(' ').trim();if(!text)return;
+  // talaffuz uchun matnni tayyorlash: markdown/emoji/havolalarsiz, kirill → lotin, birliklar so'z bilan, oʻ/gʻ to'g'ri belgi bilan
+  const CY={'а':'a','б':'b','в':'v','г':'g','ғ':'gʻ','д':'d','е':'e','ё':'yo','ж':'j','з':'z','и':'i','й':'y','к':'k','қ':'q','л':'l','м':'m','н':'n','о':'o','ў':'oʻ','п':'p','р':'r','с':'s','т':'t','у':'u','ф':'f','х':'x','ҳ':'h','ц':'s','ч':'ch','ш':'sh','щ':'sh','ъ':'ʼ','ы':'i','ь':'','э':'e','ю':'yu','я':'ya'};
+  function uzPron(x,uni){let t=String(x||'');
+    t=t.replace(/```[\s\S]*?```/g,' ').replace(/`([^`]*)`/g,'$1').replace(/!?\[([^\]]*)\]\([^)]*\)/g,'$1').replace(/https?:\/\/\S+/g,' havola ').replace(/[*_#>|~]+/g,' ')
+     .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu,'').replace(/[•·▸►→←↔⇄✓✔✕✗☐☑]/g,', ');
+    // ruscha gap bo'lmasa — o'zbek kirill matnini lotinga
+    if(/[ўқғҳ]/i.test(t)||(/[а-я]/i.test(t)&&/[a-z]/i.test(t)))t=t.replace(/[а-яёўқғҳ]/gi,c=>{const l=c.toLowerCase(),r=CY[l];if(r==null)return c;return c===l?r:r.charAt(0).toUpperCase()+r.slice(1)});
+    t=t.replace(/(\d)\s?%/g,'$1 foiz').replace(/(\d)\s?°C/g,'$1 daraja').replace(/(\d)\s?°/g,'$1 daraja').replace(/(\d)\s?km\/s(oat)?\b/g,'$1 kilometr soatiga').replace(/(\d)\s?km\b/g,'$1 kilometr')
+     .replace(/(\d)\s?m²/g,'$1 kvadrat metr').replace(/(\d)\s?m³/g,'$1 kub metr').replace(/(\d)\s?kg\b/g,'$1 kilogramm').replace(/(\d)\s?mm\b/g,'$1 millimetr').replace(/(\d)\s?sm\b/g,'$1 santimetr')
+     .replace(/(\d)\s?ta\b/g,'$1 ta').replace(/\$(\d)/g,'$1 dollar ').replace(/(\d)\s?\$/g,'$1 dollar').replace(/(\d{1,2}):(\d{2})/g,'$1 $2').replace(/\s+/g,' ').replace(/\s+([,.!?;:])/g,'$1').trim();
+    // oʻ, gʻ — o'zbek imlosidagi haqiqiy belgi (Microsoft ovozlari to'g'ri o'qiydi); boshqa apostrof — tutuq belgisi
+    if(uni)t=t.replace(/([OoGg])['`‘’ʼ]/g,'$1ʻ').replace(/([a-zʻ])['`’](?=[a-z])/gi,'$1ʼ');
+    else t=t.replace(/[ʻʼ‘’`]/g,"'");
+    return t}
+  window.uzPron=uzPron;
+  const tts={async speak(arg,o){const lines=typeof arg==='string'?[{text:arg,...(o||{})}]:arg;const text0=lines.map(l=>l.text).join(' ').trim();if(!text0)return;const text=uzPron(text0,true),textL=uzPron(text0,false);
       if(lines[0].rate)T.rate=lines[0].rate;const voice=VMAP[lines[0].voice]||lines[0].voice||'Charon';
       T.stopped=false;st('speaking');window.jvLoud();
       const ev=(()=>{try{return localStorage.getItem('jarvis_edgeVoice')||'madina'}catch(e){return 'madina'}})();
@@ -351,12 +376,9 @@
       const SRC=ttsSrc();
       if((SRC==='auto'||SRC==='azure')&&N.azureTts){if(await azurePlay(text)){st('idle',T.stopped?'viewer_stopped':'completed');return}}
       if(T.stopped){st('idle','viewer_stopped');return}
-      if(SRC!=='gemini'&&await uzLocal(text)){st('idle',T.stopped?'viewer_stopped':'completed');return}
+      if(await uzLocal(textL)){st('idle',T.stopped?'viewer_stopped':'completed');return}
       if(T.stopped){st('idle','viewer_stopped');return}
-      try{const ps=parts(text);let next=N.ttsGemini(ps[0],voice);
-        for(let i=0;i<ps.length;i++){const r=await next;if(T.stopped)break;if(i+1<ps.length)next=N.ttsGemini(ps[i+1],voice);
-          if(r.error){if(!/^(off|no_key|cooldown)$/.test(r.error))console.warn('TTS:',r.error);const rest=ps.slice(i).join(' ');if(!(await uzLocal(rest)))await winSpeak(rest);break}
-          await play(pcmToBuffer(r.pcm,r.rate),1)}
+      try{if(!T.stopped)await winSpeak(textL)
       }finally{st('idle',T.stopped?'viewer_stopped':'completed')}},
     add(arg){return tts.speak(arg)},
     stop(){T.stopped=true;try{UZ&&UZ.stop().catch(()=>{})}catch(e){}try{N.voiceStop&&N.voiceStop()}catch(e){}try{T.src&&T.src.stop()}catch(e){}try{speechSynthesis.cancel()}catch(e){}},

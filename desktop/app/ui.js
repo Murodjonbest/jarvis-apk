@@ -201,7 +201,8 @@
   // ilova yopiq/fonda: xizmat "Jarvis …" buyrug'ini o'zi yozib oldi — shu zahoti bajaramiz
   window.__bgCmd = false;
   window.onNativeCommand = async function (text) {
-    const t = String(text || '').trim(); if (!t) return;
+    let t = String(text || '').trim(); if (!t) return;
+    try { if (window.jvFixUz) t = await window.jvFixUz(t); } catch (e) {}
     window.__bgCmd = document.hidden; try { show('center'); } catch (e) {}
     try { typeof act === 'function' && act('🎙 Fondan buyruq: ' + t, 'w'); } catch (e) {}
     try { if (typeof wakeCommand === 'function') await wakeCommand(t); else await ask(t, { voice: true }); }
