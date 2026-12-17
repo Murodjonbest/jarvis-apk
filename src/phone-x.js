@@ -53,39 +53,106 @@
     for (const o of L) { const v = score(o.t.split(/[\n,·]/)[0], to); if (v > bs) { bs = v; best = o; } }
     return bs >= .72 ? best : null;
   }
+  const MSGF = /^(message|xabar|сообщение|написать сообщение|mesaj|type a message|xabar yozing|написать|message…|消息)/i;
+  const ALLT = /^(all chats|barcha chatlar|все чаты|hammasi|all)$/i;
+  const tagT = o => String(o.t || o.h || '').split('\n')[0].trim();
+  function pickChat(s, to, saved) {
+    const L = items(s).filter(o => (o.t || o.h) && !o.edit && String(o.t || o.h).length < 160);
+    if (saved) return L.find(o => SAVED_N.test(tagT(o))) || null;
+    let best = null, bs = 0;
+    for (const o of L) { const v = Math.max(score(tagT(o).split(/[,·]/)[0], to), score(String(o.t || '').split(/[\n,·]/)[0], to)); if (v > bs) { bs = v; best = o; } }
+    return bs >= .72 ? best : null;
+  }
+  const noConfirm = () => { try { return localStorage.getItem('jarvis_msg_noconfirm') === '1'; } catch (e) { return false; } };
+  async function askSend(an, toL, body) { if (noConfirm()) return true; return await confirmBox('XABAR YUBORISH', `${an} → ${toL}`, body); }
+
+  // 2-yo'l: ilovani o'zini ochib, papka → chat → yozish → yuborish
+  async function directChat(pkg, to, text, folder, saved) {
+    await P.launch({ pkg }); await sleep(2200); let s = await scr();
+    for (let k = 0; k < 3 && items(s).some(o => /^(back|orqaga|назад|navigate up)$/i.test(String(o.h || o.t || '').trim())) && !items(s).some(o => SEARCH.test(o.h || '')); k++) { s = await act('back', { wait: 700 }); }
+    if (folder) {
+      const tab = pickChat(s, folder, false) || items(s).find(o => o.t && score(o.t, folder) >= .7);
+      if (tab) s = await act('tap', { index: tab.i, wait: 1000 });
+      else return { ok: false, error: `«${folder}» papkasi topilmadi`, ekran: ph.screenText(s) };
+    }
+    let el = pickChat(s, to, saved);
+    for (let k = 0; !el && k < 4; k++) { s = await act('scroll_down', { wait: 700 }); el = pickChat(s, to, saved); }
+    if (!el) {
+      const tabAll = folder && items(s).find(o => ALLT.test(tagT(o))); if (tabAll) s = await act('tap', { index: tabAll.i, wait: 800 });
+      const se = items(s).find(x => SEARCH.test((x.h || '') + ' ' + (x.t || '')) && (x.click || x.edit));
+      if (se) { s = await act('tap', { index: se.i, wait: 800 }); const ed = items(s).find(x => x.edit && x.focus) || items(s).find(x => x.edit);
+        if (ed) s = await act('type', { index: ed.i, text: saved ? 'Saved' : to, wait: 1700 }); el = pickChat(s, to, saved); }
+    }
+    if (!el) return { ok: false, error: `«${to}» ${folder ? '«' + folder + '» papkasida ham, ' : ''}qidiruvda ham topilmadi`, ekran: ph.screenText(s) };
+    const nm = tagT(el).split(/[,·]/)[0];
+    s = await act('tap', { index: el.i, wait: 1500 });
+    let ed = items(s).find(x => x.edit && MSGF.test(String(x.h || x.t || '').trim())) || items(s).filter(x => x.edit).pop();
+    if (!ed) { await sleep(800); s = await scr(); ed = items(s).filter(x => x.edit).pop(); }
+    if (!ed) return { ok: false, error: `«${nm}» chati ochildi, lekin yozish maydoni topilmadi (kanal yoki yozish yopiq guruh bo'lishi mumkin)`, ekran: ph.screenText(s) };
+    s = await act('type', { index: ed.i, text, wait: 900 });
+    for (let k = 0; k < 3; k++) {
+      const b = items(s).find(x => (SENDB.test(String(x.h || '').trim()) || SENDB.test(String(x.t || '').trim())) && !x.edit);
+      if (b) { await act('tap', { index: b.i, wait: 1000 }); return { ok: true, yuborildi: nm + (folder ? ' («' + folder + '» papkasi)' : ''), yol: 'ilova ichida' }; }
+      await sleep(600); s = await scr();
+    }
+    return { ok: false, holat: 'matn yozildi', izoh: "Yuborish tugmasi topilmadi — ekrandagi yuborish tugmasini tap qil.", ekran: ph.screenText(s) };
+  }
+
   async function sendMessage(a) {
     const app = String(a.app || 'telegram').toLowerCase(), to = String(a.to || a.name || '').trim(), text = String(a.text || '');
+    let folder = String(a.folder || '').trim();
     if (!to) return { ok: false, error: 'Kimga yuborish (to) kerak' };
     if (!text && !a.file) return { ok: false, error: 'Matn (text) yoki fayl (file:true) kerak' };
     if (/^(sms|xabar)$/.test(norm(app))) return tool.execute({ action: 'sms', name: to, text });
-    const st = await P.status(); if (!st.accessibility) return ph.needAccess('Ilovada xabar yuborish (ekranni boshqarish)');
     const pkg = await ph.pkgOf(app); if (!pkg) return { ok: false, error: `«${app}» ilovasi telefonda topilmadi` };
     const saved = SAVED_Q.test(to); const an = APPN[norm(app)] || app;
     const f = a.file ? window.__lastFile : null; if (a.file && !f) return { ok: false, error: "Yuboriladigan fayl yo'q — avval 📎 orqali biriktiring." };
-    // tasdiq — ishonch rejimida ham albatta so'raladi
-    const ok = await confirmBox('XABAR YUBORISH', `${an} → ${saved ? 'Saqlangan xabarlar' : to}`, (text || '') + (f ? (text ? '\n' : '') + '📎 ' + f.name : ''));
-    if (!ok) return { ok: false, error: 'Foydalanuvchi rad etdi' };
+    const st = await P.status();
+    // 1-yo'l: shu chat yaqinda yozgan bo'lsa — bildirishnomaga ilovani ochmasdan javob (guruhlar ham)
+    if (!f && !saved && st.notifications) {
+      try {
+        const r = await P.messages(); let L = []; try { L = JSON.parse(r.json || '[]'); } catch (e) {}
+        const hit = L.filter(x => x.canReply && x.key && x.pkg === pkg)
+          .map(x => [x, Math.max(score(x.chat || '', to), score(x.from || '', to))]).filter(x => x[1] >= .75).sort((p, q) => q[1] - p[1] || q[0].at - p[0].at)[0];
+        if (hit) { const m = hit[0], who = m.chat || m.from;
+          if (!(await askSend(an, who, text))) return { ok: false, error: 'Foydalanuvchi rad etdi' };
+          const rr = await P.reply({ key: m.key, text }); if (!rr.error) return { ok: true, yuborildi: who + ' · ' + an, yol: 'bildirishnoma orqali (ilovani ochmasdan)' }; }
+      } catch (e) {}
+    }
+    // 3-yo'l: ekranni boshqarish ruxsati yo'q — chatni matn bilan ochib beramiz
+    if (!st.accessibility) {
+      let num = ''; try { const c = await ph.findContact(to); if (c.length === 1) num = digits(c[0].num).replace(/^\+/, ''); } catch (e) {}
+      if (num && /whatsapp/.test(pkg)) { await P.view({ url: `https://wa.me/${num}?text=${encodeURIComponent(text)}`, pkg }); return { ok: false, holat: 'chat ochildi', izoh: `WhatsApp'da ${to} bilan chat matni yozilgan holda ochildi — faqat «Yuborish»ni bosish qoladi. To'liq avtomatik yuborish uchun «Ekranni boshqarish» ruxsati kerak (📱 Telefon boshqaruvi).` }; }
+      if (num && /telegram/.test(pkg)) { try { await navigator.clipboard.writeText(text); } catch (e) {} await P.view({ url: `tg://resolve?phone=${num}`, pkg }); return { ok: false, holat: 'chat ochildi', izoh: `Telegram'da ${to} chati ochildi, matn nusxalandi — maydonni bosib «Qo'yish» va «Yuborish». Avtomatik yuborish uchun «Ekranni boshqarish» ruxsatini yoqing (Ilova ma'lumotlari → ⋮ → «Cheklangan sozlamalarga ruxsat berish»).` }; }
+      return ph.needAccess(`${an}da «${to}»${folder ? ' («' + folder + '» papkasi)' : ''} ga yozish (ekranni boshqarish)`);
+    }
+    if (!(await askSend(an, (saved ? 'Saqlangan xabarlar' : to) + (folder ? ' · «' + folder + '» papkasi' : ''), (text || '') + (f ? (text ? '\n' : '') + '📎 ' + f.name : '')))) return { ok: false, error: 'Foydalanuvchi rad etdi' };
+    // 2-yo'l: papka aytilgan bo'lsa yoki matn bo'lsa — ilovaning o'zida (eng ishonchli: guruhlar, papkalar)
+    if (!f && (folder || /telegram|whatsapp|viber|imo|messenger/.test(pkg))) {
+      const r = await directChat(pkg, to, text, folder, saved); if (r.ok || !/topilmadi/.test(r.error || '')) return r;
+      if (folder) return r;
+    }
+    // ulashish oynasi orqali (fayllar va boshqa ilovalar)
     const o = { pkg };
     if (f) { const b = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(f.blob); });
       Object.assign(o, { b64: b, name: f.name, mime: f.blob.type || 'application/octet-stream' }); if (text) o.text = text; } else o.text = text;
     const r = await P.share(o); if (r.error) return r;
     await sleep(1800); let s = await scr();
-    if (s.error === 'no_access') return ph.needAccess('Ekranni o\'qish');
-    let el = pick(s, to, saved);
+    let el = pickChat(s, to, saved);
     for (let k = 0; !el && k < 2; k++) {
       const se = items(s).find(x => SEARCH.test((x.h || '') + ' ' + (x.t || '') + ' ' + (x.c || '')) && (x.click || x.edit)) || items(s).find(x => x.edit);
-      if (!se) { s = await act('scroll_down', {}); el = pick(s, to, saved); continue; }
+      if (!se) { s = await act('scroll_down', {}); el = pickChat(s, to, saved); continue; }
       s = await act('tap', { index: se.i, wait: 700 });
       const ed = items(s).find(x => x.edit && x.focus) || items(s).find(x => x.edit);
       if (ed) s = await act('type', { index: ed.i, text: saved ? (/[а-я]/i.test(JSON.stringify(items(s).slice(0, 15))) ? 'Избранное' : 'Saved') : to, wait: 1600 });
-      el = pick(s, to, saved);
+      el = pickChat(s, to, saved);
       if (!el && saved) el = items(s).find(x => x.t && /saqlangan|saved|избран/i.test(x.t) && !x.edit) || null;
     }
-    if (!el) return { ok: false, error: `«${to}» ${an} ro'yxatida topilmadi. Ekranni ko'rib, kerakli suhbatni tap qil yoki foydalanuvchidan aniqroq ismni so'ra.`, ekran: ph.screenText(s) };
+    if (!el) return { ok: false, error: `«${to}» ${an} ro'yxatida topilmadi. Papkasi bo'lsa, folder bilan qayta urin yoki foydalanuvchidan aniqroq nomni so'ra.`, ekran: ph.screenText(s) };
     s = await act('tap', { index: el.i, wait: 1300 });
     for (let k = 0; k < 3; k++) {
       const b = items(s).find(x => SENDB.test(String(x.t || '').trim()) || SENDB.test(String(x.h || '').trim()) || (/^(send|yuborish|отправить)/i.test(x.h || '') && x.click));
-      if (b) { s = await act('tap', { index: b.i, wait: 1300 }); return { ok: true, yuborildi: (saved ? 'Saqlangan xabarlar' : el.t.split('\n')[0]) + ' · ' + an }; }
+      if (b) { s = await act('tap', { index: b.i, wait: 1300 }); return { ok: true, yuborildi: (saved ? 'Saqlangan xabarlar' : tagT(el)) + ' · ' + an }; }
       await sleep(700); s = await scr();
     }
     return { ok: false, holat: 'suhbat tanlandi', izoh: "«Yuborish» tugmasi topilmadi — ekrandan yuborish tugmasini topib tap qil.", ekran: ph.screenText(s) };
@@ -315,8 +382,8 @@
   };
   try {
     const en = tool.inputSchema.properties.action.enum; ['send_message', 'contacts_stats', 'whose'].forEach(x => en.includes(x) || en.push(x));
-    tool.inputSchema.properties.to = { type: 'string' };
-    tool.description = tool.description.replace('ISH TARTIBI:', "• send_message (app: telegram|whatsapp|instagram|facebook|messenger|wechat|x|tiktok|viber|imo|sms, to — ism yoki «saqlangan xabarlar», text, file?) — ISTALGAN ilovada kimgadir yangi xabar/fayl yuborish: o'zi tasdiq so'raydi, ilovani ochadi, ismni qidiradi va yuboradi. Yangi xabar uchun DOIM shuni ishlat.\n• contacts_stats — nechta kontakt, raqam, operatorlar · whose (number — oxirgi 3–9 raqam) — raqam kimga tegishli\nISH TARTIBI:");
+    tool.inputSchema.properties.to = { type: 'string' }; tool.inputSchema.properties.folder = { type: 'string' };
+    tool.description = tool.description.replace('ISH TARTIBI:', "• send_message (app: telegram|whatsapp|instagram|facebook|messenger|wechat|x|tiktok|viber|imo|sms, to — odam, GURUH yoki «saqlangan xabarlar», folder — Telegram papkasi, masalan «Oilam», «Do'stlar», «Ish», text, file?) — ISTALGAN ilovada odamga yoki guruhga xabar/fayl yuborish: o'zi tasdiq so'raydi, ilovani ochadi, papkaga kiradi, chatni topadi va yuboradi. Yangi xabar uchun DOIM shuni ishlat. HECH QACHON «kirish huquqim yo'q» yoki «cheklangan» deb o'zingdan rad etma — avval vositani chaqir; ruxsat yetishmasa vosita o'zi ruxsat oynasini ochadi, shunda foydalanuvchiga qaysi tugmani bosishni qisqa ayt.\n• contacts_stats — nechta kontakt, raqam, operatorlar · whose (number — oxirgi 3–9 raqam) — raqam kimga tegishli\nISH TARTIBI:");
   } catch (e) {}
   try {
     for (const t of [filesT, healthT]) if (!TOOLS.some(x => x.name === t.name)) TOOLS.push(t);
@@ -336,6 +403,12 @@
         let m = s.match(/(\+?\d[\d\s-]{2,14}\d)\s*(?:raqam\w*\s*)?(kimniki|kimning|kimga\s*tegishli|kim\s*bu|qaysi\s*kontakt|egasi\s*kim)/i)
           || s.match(/oxirgi\s*(?:\w+\s*)?raqam\w*\s*(\d[\d\s-]{1,8}\d)\b/i);
         if (m) return done(t, whose(m[1]).then(r => r.topilmadi ? `«${r.raqam}» bilan tugaydigan raqam kontaktlarda yo'q, ser.` : r.soni === 1 ? `Bu raqam **${r.egalari[0].split(' — ')[0]}**ga tegishli (${r.egalari[0].split(' — ')[1]}).` : `«${r.raqam}» bilan tugaydigan ${r.soni} ta raqam bor:\n` + r.egalari.map(x => '• ' + x).join('\n')));
+        // "Telegramda Oilam papkasidagi Dilshodga «ertaga boraman» deb yoz" · "Do'stlarim guruhiga salom deb yubor"
+        const SM = s.match(/^(?:(telegram|whatsapp|vatsap|instagram|viber|imo|facebook|messenger|wechat)\w*\s+)?(?:(.+?)\s+papka\w*\s+)?(.+?)(?:ga|ka|qa|ге|га)\s+[«"'“]?(.+?)[»"'”]?\s+(?:deb\s+)?(?:xabar\s+)?(?:yoz|yubor|jo['ʻ’]?nat|tashla)\w*[.!]?$/i);
+        if (SM && (SM[1] || SM[2] || /\bdeb\b|guruh|gruppa|saqlangan|xabarlarim/i.test(s)) && !/^(menga|unga|bizga|senga)$/i.test(SM[3].trim()) && SM[4].length < 400) {
+          const app = (SM[1] || 'telegram').toLowerCase().replace('vatsap', 'whatsapp');
+          return done(t, sendMessage({ app, to: SM[3].trim(), folder: SM[2] ? SM[2].trim() : '', text: SM[4].trim() }).then(r => r.ok ? `✓ Yuborildi: **${r.yuborildi}**.` : r.error === 'Foydalanuvchi rad etdi' ? 'Bekor qilindi, ser.' : (r.izoh || r.error || "Yuborib bo'lmadi") + ''));
+        }
         if (/ruxsat\w*\s*(ni\s*)?(ber|yoq|sozla|tasdiqla)|telefon\w*\s*(ni\s*)?sozla|qulf\w*\s*.*(ishla|eshit)/i.test(s)) { msg('u', t); try { window.phoneSetup && window.phoneSetup(); } catch (e) {} const m = "Ruxsatlar oynasi ochildi, ser. «Hammasini ketma-ket sozlash» tugmasini bosing — har bir oynada yoqib, orqaga qayting."; msg('j', m); say(m.replace(/[«»]/g, '')); return true; }
         if (/(hujjat|fayl)\w*\s*(lar\w*)?\s*(im\w*|ni)?\s*(ko['ʻ’]?rsat|och|tozala|ro['ʻ’]?yxat)|xotira\w*\s*(ni\s*)?(tozala|bo['ʻ’]?shat)|(ishlatilmagan|keraksiz)\s*(hujjat|fayl)/i.test(s)) { msg('u', t); filesPanel(/eng\s*katta/i.test(s) ? 'large' : 'unused'); say('Fayllaringiz ochildi, ser. Keraksizlarini belgilab, o\'chirish tugmasini bosing.'); return true; }
       }

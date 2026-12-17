@@ -29,7 +29,7 @@
     for (let i = 1; i <= m; i++) { const c = [i]; for (let j = 1; j <= n; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = c; } return p[n]; }
   const sim = (a, b) => { if (a === b) return 1; const pa = phon(a), pb = phon(b); if (pa === pb) return .97; const L = Math.max(pa.length, pb.length); let r = 1 - lev(pa, pb) / L;
     if (pb.startsWith(pa) && pa.length >= 3) r = Math.max(r, .78 + .2 * pa.length / pb.length); return r; };
-  const FILL = /^(jarvis|iltimos|menga|mening|bizning|telefon|tel|qongiroq|qil|qiling|qilgin|ber|xabar|yoz|yubor|sms|ga|ka|qa|ni)$/;
+  const FILL = /^(jarvis|iltimos|menga|mening|bizning|telefon|tel|qongiroq|qil|qiling|qilgin|ber|xabar|yoz|yubor|sms|ga|ka|qa|ni|gruppa\w*|guruh\w*|chat\w*|kanal\w*|papka\w*|telegram\w*|suhbat\w*)$/;
   // 0..1 — ism qanchalik mos
   function score(name, q) {
     const nt = norm(name).split(' ').filter(Boolean), qs = norm(q).split(' ').filter(Boolean).map(stem).filter(w => w.length > 1 && !FILL.test(w));
@@ -324,6 +324,7 @@
         if (k === 'wmic' && WP) { await WP.start().catch(() => {}); setTimeout(fill, 1500); }
         if (k === 'fs' && WP) await WP.askFullScreen();
         if (k === 'wakeall' && WP) await wakeAll();
+        if (k === 'noconf') { localStorage.setItem('jarvis_msg_noconfirm', localStorage.getItem('jarvis_msg_noconfirm') === '1' ? '0' : '1'); fill(); }
         if (k === 'ov' && WP) await WP.askOverlay(); if (k === 'bat' && WP) await WP.askBattery(); if (k === 'auto' && WP) await WP.askAutostart();
         if (k === 'app') await P.openSetting({ which: 'app' });
         if (k === 'ntf') await P.openSetting({ which: 'notifications' });
@@ -387,8 +388,9 @@
       $('phRows').innerHTML =
         row('🖐', 'Ekranni boshqarish', accTxt, st.accessibility, '<button data-ps="acc">Yoqish</button>') +
         row('💬', "Barcha xabarlarni o'qish", ntfTxt, st.notifications && st.notifBound !== false, '<button data-ps="ntf">Yoqish</button>') +
-        (restr ? `<div class="w"><b>⚠ «Cheklangan sozlama» chiqsa (Android 13+):</b><br>1) Avval <b>Yoqish</b>ni bosing — tugma kulrang yoki «ruxsat berilmagan» oynasi chiqadi, uni yoping.<br>2) <b>Ilova ma'lumotlari</b>ni oching → o'ng yuqoridagi <b>⋮</b> → <b>«Cheklangan sozlamalarga ruxsat berish»</b> (Honor'da: «Allow restricted settings») → barmoq izi/PIN.<br>3) Qaytib <b>Yoqish</b>ni bosing — endi yoqiladi.<div style="margin-top:6px"><button class="g" data-ps="app" style="padding:5px 10px">Ilova ma'lumotlari</button></div></div>` : '') +
+        (restr ? `<div class="w"><b>⚠ «Cheklangan sozlama» chiqsa (Android 13+):</b><br>1) Avval <b>Yoqish</b>ni bosing — tugma kulrang yoki «ruxsat berilmagan» oynasi chiqadi, uni yoping.<br>2) <b>Sozlamalar → Ilovalar → Ilovalar → JARVIS</b> (yoki pastdagi tugma) → o'ng yuqoridagi <b>⋮</b> → <b>«Cheklangan sozlamalarga ruxsat berish»</b> («Allow restricted settings» / «Разрешить ограниченные настройки») → barmoq izi/PIN. ⋮ ko'rinmasa — avval 1-qadamni bajaring, u faqat shundan keyin chiqadi.<br>3) Qaytib <b>Yoqish</b>ni bosing — endi yoqiladi.<div style="margin-top:6px"><button class="g" data-ps="app" style="padding:5px 10px">Ilova ma'lumotlari</button></div></div>` : '') +
         row('👥', "Kontaktlar, qo'ng'iroq, SMS", "Ism yoki raqamning oxirgi raqamlari bo'yicha topish, qo'ng'iroq, SMS yuborish va o'qish, qo'ng'iroqlar tarixi.", st.contacts && st.call && st.sms && st.readSms && st.callLog, '<button data-ps="perm">Ruxsat berish</button>') +
+        `<div class="r"><i>✉️</i><div class="t"><b>Xabar yuborishdan oldin tasdiqlash</b><small>${localStorage.getItem('jarvis_msg_noconfirm') === '1' ? "O'CHIQ — Jarvis aytganingizni so'ramasdan darhol yuboradi (ovoz noto'g'ri eshitilsa, xato odamga ketishi mumkin)." : "YOQIQ — yuborishdan oldin matn va kimga ekanligi ko'rsatiladi, «ha» desangiz kifoya."}</small></div><button class="g" data-ps="noconf">${localStorage.getItem('jarvis_msg_noconfirm') === '1' ? 'Yoqish' : "O'chirish"}</button></div>` +
         (FP ? row('📁', 'Hujjatlar va xotira', "Telefondagi hujjat, rasm, video fayllarni ko'rish, ishlatilmaganlarini topish va siz tasdiqlagach o'chirish.", fs && fs.allFiles, '<button data-ps="files">Ruxsat berish</button>') : '') +
         (HP ? row('❤️', 'Health Connect (soat, bilakuzuk)', hc && !hc.available ? "Health Connect o'rnatilmagan — o'rnating, so'ng Huawei Health / dFit / G Band ilovasida «Health Connect bilan ulashish»ni yoqing." : "Qadam, puls, uyqu, SpO₂, bosim — Huawei Health, dFit, G Band ma'lumotlari to'g'ridan Jarvisga.", hc && hc.available && hc.granted && hc.granted.length >= 4, `<button data-ps="hc">${hc && !hc.available ? "O'rnatish" : 'Ulash'}</button>`) : '') +
         (wk ? `<div class="r" style="display:block;border-color:rgba(63,210,255,.45);background:rgba(63,210,255,.07)"><b>🌙 Qulfda va ekran o'chiq bo'lsa ham «Jarvis»</b><small>${wk.running ? (wk.ready ? '🟢 Tinglayapti' : '⏳ ovoz modeli tayyorlanmoqda') : '🔴 O\'chiq'}${wk.heard ? ' · oxirgi: ' + wk.heard : ''}. Bitta tugma — barcha ruxsatlar navbat bilan so'raladi, har biridan keyin shu yerga qayting.</small><div style="margin-top:8px"><button data-ps="wakeall">✨ Hammasini ketma-ket sozlash</button></div></div>` +

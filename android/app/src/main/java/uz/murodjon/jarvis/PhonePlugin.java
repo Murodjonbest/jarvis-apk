@@ -159,6 +159,13 @@ public class PhonePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void view(PluginCall call) {
+        try { Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(call.getString("url", ""))); String p = call.getString("pkg", "");
+            if (!p.isEmpty()) i.setPackage(p); start(i); call.resolve(ok()); }
+        catch (Exception e) { call.resolve(err(e.getMessage())); }
+    }
+
+    @PluginMethod
     public void launch(PluginCall call) {
         String pkg = call.getString("pkg", "");
         Intent i = ctx().getPackageManager().getLaunchIntentForPackage(pkg);
