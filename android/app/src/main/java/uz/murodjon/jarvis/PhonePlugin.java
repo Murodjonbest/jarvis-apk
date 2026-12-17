@@ -12,6 +12,7 @@ import android.hardware.camera2.CameraManager;
 import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Build;
+import android.os.PowerManager;
 import android.os.SystemClock;
 import android.provider.AlarmClock;
 import android.provider.CallLog;
@@ -311,6 +312,45 @@ public class PhonePlugin extends Plugin {
                 o.put("at", c.getLong(3)); o.put("sec", c.getLong(4)); a.put(o); }
         } catch (Exception e) { call.resolve(err(e.getMessage())); return; }
         JSObject r = new JSObject(); r.put("list", a); call.resolve(r);
+    }
+
+    /* ---------- ilovani oldinga chiqarish va bir martalik ovozli javob (ha/yo'q) ---------- */
+    @PluginMethod
+    public void front(PluginCall call) {
+        try { Intent i = new Intent(ctx(), MainActivity.class).putExtra("jarvis_front", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            if (getActivity() instanceof MainActivity) getActivity().runOnUiThread(() -> ((MainActivity) getActivity()).overLock(true));
+            try { PowerManager pm = (PowerManager) ctx().getSystemService(Context.POWER_SERVICE); @SuppressWarnings("deprecation") PowerManager.WakeLock w = pm.newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK | PowerManager.ACQUIRE_CAUSES_WAKEUP, "jarvis:front"); w.acquire(6000); } catch (Exception ignored) {}
+            ctx().startActivity(i); call.resolve(ok()); }
+        catch (Exception e) { call.resolve(err(e.getMessage())); }
+    }
+
+    private android.speech.SpeechRecognizer once;
+    @PluginMethod
+    public void listenOnce(PluginCall call) {
+        if (!has(Manifest.permission.RECORD_AUDIO)) { call.resolve(err("no_mic")); return; }
+        WakeService.hold(true);
+        final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+        final boolean[] done = { false };
+        final java.util.function.Consumer<String> fin = t -> h.post(() -> { if (done[0]) return; done[0] = true;
+            try { if (once != null) { once.destroy(); once = null; } } catch (Exception ignored) {}
+            WakeService.hold(false); JSObject r = new JSObject(); r.put("text", t == null ? "" : t); call.resolve(r); });
+        h.postDelayed(() -> {
+            try {
+                once = android.speech.SpeechRecognizer.createSpeechRecognizer(ctx());
+                Intent it = new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                it.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                it.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, call.getString("lang", "uz-UZ"));
+                it.putExtra(android.speech.RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+                once.setRecognitionListener(new android.speech.RecognitionListener() {
+                    public void onReadyForSpeech(android.os.Bundle b) {} public void onBeginningOfSpeech() {} public void onRmsChanged(float v) {} public void onBufferReceived(byte[] b) {}
+                    public void onEndOfSpeech() {} public void onPartialResults(android.os.Bundle b) {} public void onEvent(int t, android.os.Bundle b) {}
+                    public void onError(int e) { fin.accept(""); }
+                    public void onResults(android.os.Bundle b) { java.util.ArrayList<String> r = b.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION); fin.accept(r != null && !r.isEmpty() ? r.get(0) : ""); }
+                });
+                once.startListening(it);
+                h.postDelayed(() -> fin.accept(""), call.getInt("timeout", 9000));
+            } catch (Exception e) { fin.accept(""); }
+        }, 300);
     }
 
     /* ---------- xabarlar (bildirishnomalar) ---------- */

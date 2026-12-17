@@ -149,4 +149,8 @@ public class WakePlugin extends Plugin {
     }
 
     void fireWake() { notifyListeners("wake", new JSObject()); }
+    /** Xizmat yozib olgan buyruq — Jarvis bajaradi (JS tayyor bo'lmasa, tayyor bo'lganda yetkaziladi). */
+    void fireCommand(String text) { notifyListeners("command", new JSObject().put("text", text), true); }
+    boolean alive() { try { return getBridge() != null && getBridge().getWebView() != null && getActivity() != null && !getActivity().isDestroyed(); } catch (Exception e) { return false; } }
+    @Override protected void handleOnDestroy() { if (instance == this) instance = null; }
 }

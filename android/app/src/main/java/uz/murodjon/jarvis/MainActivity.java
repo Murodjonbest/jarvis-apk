@@ -61,12 +61,27 @@ public class MainActivity extends BridgeActivity {
         handleWake(intent, 400);
     }
 
+    /** "Jarvis" chaqirganda yoki tasdiq kerak bo'lganda — qulflangan ekran ustida ham ko'rinamiz (qulfni ochmasdan). */
+    void overLock(boolean on) {
+        if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(on); setTurnScreenOn(on); }
+        else if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
+    }
+
+    @Override
+    public void onStop() {
+        super.onStop();
+        overLock(false); // foydalanuvchi chiqib ketsa — keyingi safar oddiy rejim (xavfsizlik)
+    }
+
     private void handleWake(Intent i, long delay) {
+        if (i != null && i.getBooleanExtra("jarvis_front", false)) { i.removeExtra("jarvis_front"); overLock(true); }
         if (i == null || !i.getBooleanExtra("jarvis_wake", false)) return;
         i.removeExtra("jarvis_wake");
         // qulflangan ekran ustida ham ochilsin
-        if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true); }
-        else getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
+        overLock(true);
+        String cmd = i.getStringExtra("jarvis_cmd"); i.removeExtra("jarvis_cmd");
+        if (cmd != null && !cmd.isEmpty() && WakePlugin.instance != null) { WakePlugin.instance.fireCommand(cmd); return; }
         if (bridge != null && bridge.getWebView() != null)
             bridge.getWebView().postDelayed(() -> bridge.getWebView().evaluateJavascript("window.onNativeWake&&window.onNativeWake()", null), delay);
     }

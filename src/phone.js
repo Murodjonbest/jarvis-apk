@@ -7,6 +7,9 @@
   if (!window.JARVIS_MOBILE) return;
   const CE = window.capacitorExports || {};
   let P = null; try { P = window.__phoneP || (window.__phoneP = CE.registerPlugin('Phone')); } catch (e) {}
+  const reg2 = n => { try { const k = '__plug_' + n; return window[k] || (window[k] = CE.registerPlugin(n)); } catch (e) { return null; } };
+  const FP = P ? reg2('Files') : null, HP = P ? reg2('JHealth') : null, BP = P ? reg2('BleHr') : null;
+  let WP = null; try { WP = P ? (window.__plug_Wake || (window.__plug_Wake = CE.registerPlugin('Wake'))) : null; } catch (e) {}
   if (!P) return;
   const $ = id => document.getElementById(id);
   const toast = (t, h) => { try { showToast(t, h); } catch (e) {} };
@@ -18,12 +21,23 @@
     .replace(/kh/g, 'x').replace(/w/g, 'v');
   const digits = s => String(s || '').replace(/[^\d+]/g, '');
   // so'z oxiridagi qo'shimchalar (Akmalga, akamni, dadamga ...) olib tashlanadi
-  const stem = w => w.replace(/(lar|ning|niki|dagi|ga|ka|qa|ni|dan|da|ning|im|ing|ga)$/,'');
+  const stem = w => w.length > 4 ? w.replace(/(larga|lardan|ning|niki|dagi|ga|ka|qa|ni|dan|da|ga)$/, '') : w;
+  // talaffuz bo'yicha normallashtirish: x/h, q/k, o'/u, i/y, ye/e ... (nutqni tanish xatolariga chidamli)
+  const phon = w => w.replace(/kh|x/g, 'h').replace(/q/g, 'k').replace(/gh/g, 'g').replace(/ye/g, 'e').replace(/yo/g, 'o').replace(/yu/g, 'u').replace(/ya/g, 'a')
+    .replace(/iy\b/g, 'i').replace(/y/g, 'i').replace(/ts/g, 's').replace(/zh/g, 'j').replace(/(.)\1+/g, '$1').replace(/w/g, 'v');
+  function lev(a, b) { if (a === b) return 0; const m = a.length, n = b.length; if (!m || !n) return m || n; let p = Array.from({ length: n + 1 }, (_, i) => i);
+    for (let i = 1; i <= m; i++) { const c = [i]; for (let j = 1; j <= n; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = c; } return p[n]; }
+  const sim = (a, b) => { if (a === b) return 1; const pa = phon(a), pb = phon(b); if (pa === pb) return .97; const L = Math.max(pa.length, pb.length); let r = 1 - lev(pa, pb) / L;
+    if (pb.startsWith(pa) && pa.length >= 3) r = Math.max(r, .78 + .2 * pa.length / pb.length); return r; };
+  const FILL = /^(jarvis|iltimos|menga|mening|bizning|telefon|tel|qongiroq|qil|qiling|qilgin|ber|xabar|yoz|yubor|sms|ga|ka|qa|ni)$/;
+  // 0..1 — ism qanchalik mos
   function score(name, q) {
-    const n = norm(name), qs = norm(q).split(' ').filter(Boolean).map(stem).filter(w => w.length > 1);
-    if (!qs.length) return 0; let s = 0;
-    for (const w of qs) { if (n.split(' ').some(t => t === w)) s += 3; else if (n.split(' ').some(t => t.startsWith(w) || w.startsWith(t) && t.length > 2)) s += 2; else if (n.includes(w)) s += 1; else s -= 1; }
-    return s;
+    const nt = norm(name).split(' ').filter(Boolean), qs = norm(q).split(' ').filter(Boolean).map(stem).filter(w => w.length > 1 && !FILL.test(w));
+    if (!qs.length || !nt.length) return 0;
+    let tot = 0, used = new Set();
+    for (const w of qs) { let best = 0, bi = -1; nt.forEach((t, i) => { if (used.has(i)) return; const s0 = sim(w, stem(t)); const s1 = sim(w, t); const v = Math.max(s0, s1); if (v > best) { best = v; bi = i; } }); if (bi >= 0 && best >= .72) used.add(bi); tot += best; }
+    let sc = tot / qs.length; if (qs.length === nt.length && used.size === nt.length) sc += .05; if (used.size < qs.length) sc -= .15 * (qs.length - used.size);
+    return Math.max(0, Math.min(1.05, sc));
   }
   let CONTACTS = null, CT = 0, APPS = null;
   async function contacts() {
@@ -34,12 +48,14 @@
     CONTACTS = r.list || []; CT = Date.now(); return CONTACTS;
   }
   async function findContact(q) {
+    const d = digits(q).replace(/^\+/, '');
+    // raqamning oxirgi 3–6 xonasi: "4567 kimniki"
+    if (d.length >= 3 && d.length <= 6) { const L = await contacts(); const m = L.filter(c => digits(c.num).endsWith(d)); if (m.length) return m.slice(0, 8); return []; }
     const nq = numberIn(q); if (nq) { let L0 = []; try { L0 = await contacts(); } catch (e) {} const m = L0.filter(c => digits(c.num).endsWith(nq.slice(-9))); return m.length ? m : [{ name: nq, num: nq }]; }
-    const L = await contacts(); const d = digits(q);
-    if (d.length >= 5) { const m = L.filter(c => digits(c.num).endsWith(d.slice(-9))); if (m.length) return m; return [{ name: q, num: d }]; }
-    const sc = L.map(c => [c, score(c.name, q)]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]);
+    const L = await contacts();
+    const sc = L.map(c => [c, score(c.name, q)]).filter(x => x[1] >= .72).sort((a, b) => b[1] - a[1]);
     if (!sc.length) return [];
-    const top = sc[0][1]; return sc.filter(x => x[1] >= top - 0).slice(0, 6).map(x => x[0]);
+    const top = sc[0][1]; return sc.filter(x => x[1] >= top - .06).slice(0, 6).map(x => x[0]);
   }
   /* o'zbekcha (va ruscha) son so'zlarini raqamga: "to'qson bir bir yuz yigirma uch qirq besh oltmish yetti" → 911234567 */
   const UNIT = { nol: 0, nul: 0, bir: 1, ikki: 2, uch: 3, tort: 4, besh: 5, olti: 6, yetti: 7, sakkiz: 8, toqqiz: 9, ноль: 0, один: 1, два: 2, три: 3, четыре: 4, пять: 5, шесть: 6, семь: 7, восемь: 8, девять: 9 };
@@ -70,7 +86,7 @@
   async function apps() { if (APPS) return APPS; const r = await P.apps(); APPS = r.apps || []; return APPS; }
   async function findApp(q) {
     const n = norm(q); const L = await apps(); if (APPMAP[n] && L.some(a => a.pkg === APPMAP[n])) return L.find(a => a.pkg === APPMAP[n]);
-    const sc = L.map(a => [a, norm(a.name) === n ? 10 : score(a.name, q) + (norm(a.pkg).includes(n.replace(/ /g, '')) ? 2 : 0)]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]);
+    const sc = L.map(a => [a, norm(a.name) === n ? 10 : score(a.name, q) + (norm(a.pkg).includes(n.replace(/ /g, '')) ? 1 : 0)]).filter(x => x[1] >= .72).sort((a, b) => b[1] - a[1]);
     return sc.length ? sc[0][0] : null;
   }
   const pkgOf = async app => { if (!app) return ''; const a = await findApp(app); return a ? a.pkg : (APPMAP[norm(app)] || ''); };
@@ -111,7 +127,7 @@
     const since = Date.now() - (a.hours || 24) * 3600e3;
     L = L.filter(x => x.at >= since && !/android$|^com\.android\.systemui|launcher|clock|deskclock|music|player|download|vpn/i.test(x.pkg || ''));
     if (a.app) { const q = norm(a.app); L = L.filter(x => norm(x.app).includes(q) || norm(x.pkg).includes(q)); }
-    if (a.from) L = L.filter(x => score((x.from || '') + ' ' + (x.chat || ''), a.from) > 0);
+    if (a.from) L = L.filter(x => Math.max(score(x.from || '', a.from), score(x.chat || '', a.from)) >= .7);
     if (a.sms) { const s = await P.smsInbox({ limit: 25 }); if (!s.error) for (const m of s.list || []) if (m.at >= since) L.push({ app: 'SMS', pkg: 'sms', from: await nameOf(m.from), num: m.from, text: m.text, at: m.at, canReply: true, sms: true }); }
     L.sort((x, y) => y.at - x.at); MSGS = L.slice(0, a.limit || 40);
     if (!MSGS.length) return r.listener || a.sms ? 'Shu davrda xabar topilmadi.' : needAccess("Xabarlarni o'qish");
@@ -232,6 +248,7 @@
     if (typeof HOT_CORE !== 'undefined') { HOT_CORE.unshift('phone'); const i = HOT_CORE.indexOf('pc'); if (i >= 0) HOT_CORE.splice(i, 1); }
   } catch (e) { console.warn('phone tool', e); }
 
+  window.__ph = { P, tool, findContact, contacts, score, norm, digits, normNum, numberIn, nameOf, findApp, pkgOf, apps, screenText, messages, needAccess, say, fmtT, getMsgs: () => MSGS, setLast: s => { LAST = s; } };
   try { useBrowser = function () { return VS.engine === 'browser'; }; } catch (e) {}
   const UZ = (() => { try { return CE.registerPlugin('UzTts'); } catch (e) { return null; } })();
   const NN = window.jarvisNative || {};
@@ -301,10 +318,16 @@
       w.addEventListener('click', async e => {
         if (e.target === w || e.target.id === 'phClose') { w.style.display = 'none'; return; }
         const b = e.target.closest('[data-ps]'); if (!b) return; const k = b.dataset.ps;
-        if (k === 'acc') await P.openSetting({ which: 'accessibility' });
+        if (k === 'acc') await P.openSetting({ which: 'accDetail' });
+        if (k === 'files' && FP) await FP.requestAll();
+        if (k === 'hc' && HP) { const h = await HP.status().catch(() => ({})); if (!h.available) await HP.open(); else { await HP.request(); setTimeout(fill, 800); } }
+        if (k === 'wmic' && WP) { await WP.start().catch(() => {}); setTimeout(fill, 1500); }
+        if (k === 'fs' && WP) await WP.askFullScreen();
+        if (k === 'wakeall' && WP) await wakeAll();
+        if (k === 'ov' && WP) await WP.askOverlay(); if (k === 'bat' && WP) await WP.askBattery(); if (k === 'auto' && WP) await WP.askAutostart();
         if (k === 'app') await P.openSetting({ which: 'app' });
         if (k === 'ntf') await P.openSetting({ which: 'notifications' });
-        if (k === 'perm') { await P.requestPerms({ list: ['contacts', 'call', 'sms', 'callLog'] }); setTimeout(fill, 2500); }
+        if (k === 'perm') { await P.requestPerms({ list: ['contacts', 'call', 'sms', 'readSms', 'callLog'] }); setTimeout(fill, 2500); }
         if (k === 'azhelp') { const h = $('phAzHelp'); h.hidden = !h.hidden; }
         if (k === 'azsave') { const key = $('phAzKey').value.trim(), reg = $('phAzReg').value.trim();
           if (NN.azureCfg) await NN.azureCfg(Object.assign({}, key ? { key } : {}, reg ? { region: reg } : {}));
@@ -337,16 +360,72 @@
     async function rhCheck(reload) { if (!UZ) { $('phRhSt').textContent = 'Faqat telefon ilovasida'; return; }
       let st = null; try { st = reload && window.jvUzStatus ? await window.jvUzStatus() : await UZ.status(); } catch (e) {}
       $('phRhSt').innerHTML = !st ? 'tekshirib bo\'lmadi' : st.uz ? '✓ O\'zbekcha ovoz tayyor (' + (st.voices && st.voices.length ? st.voices.join(', ') : 'uz') + ')' : st.rhvoice ? (st.uzNeedsData ? 'RHVoice o\'rnatilgan — ichidan <b>O\'zbek</b> ovozini yuklab oling' : 'RHVoice o\'rnatilgan, lekin o\'zbek ovozi yo\'q — RHVoice\'ni ochib o\'zbek ovozini yuklang') : 'O\'rnatilmagan'; }
+    // ruxsatlarni navbat bilan: har bir sozlama oynasidan qaytgach keyingisiga o'tamiz
+    const back = () => new Promise(r => { let t; const f = () => { if (!document.hidden) { document.removeEventListener('visibilitychange', f); clearTimeout(t); setTimeout(r, 600); } }; setTimeout(() => document.addEventListener('visibilitychange', f), 400); t = setTimeout(() => { document.removeEventListener('visibilitychange', f); r(); }, 90000); });
+    async function wakeAll() {
+      const st0 = await WP.status().catch(() => ({}));
+      try { localStorage.setItem('jn_wake_auto', '1'); } catch (e) {}
+      if (!st0.running || !st0.mic || !st0.notif) { await WP.start().catch(() => {}); await new Promise(r => setTimeout(r, 1500)); }
+      const steps = [['overlay', 'askOverlay', "«Boshqa ilovalar ustida ko'rsatish» — JARVIS ni yoqing"], ['battery', 'askBattery', '«Ruxsat berish» ni bosing'], ['fullscreen', 'askFullScreen', "«To'liq ekranli bildirishnomalar» — yoqing"]];
+      for (const [key, fn, hint] of steps) { const st = await WP.status().catch(() => ({})); if (st[key]) continue; toast('🌙 ' + hint + ', so\'ng orqaga qayting'); say(hint.replace(/[«»]/g, '')); await WP[fn]().catch(() => {}); await back(); }
+      toast('⚙ Avtoishga tushish: JARVIS → «Qo\'lda boshqarish» → uchala tugmani yoqing, so\'ng qayting'); await WP.askAutostart().catch(() => {}); await back();
+      const st = await WP.status().catch(() => ({})); await fill();
+      const ok = st.running && st.mic && st.overlay && st.battery && st.fullscreen;
+      const m = ok ? "Tayyor, ser. Endi telefon qulfda yoki ekran o'chiq bo'lsa ham «Jarvis» deb buyruq bering." : "Ba'zi ruxsatlar hali yoqilmagan — qizil qatorlardagi tugmalarni bosing.";
+      try { addMsg('j', (ok ? '🌙 ' : '⚠ ') + m); } catch (e) {} say(m.replace(/[«»]/g, ''));
+    }
     async function fill() {
-      let st = {}; try { st = await P.status(); } catch (e) {}
+      let st = {}, fs = null, hc = null, wk = null;
+      try { st = await P.status(); } catch (e) {}
+      try { fs = FP ? await FP.status() : null; } catch (e) {}
+      try { hc = HP ? await HP.status() : null; } catch (e) {}
+      try { wk = WP ? await WP.status() : null; } catch (e) {}
       const row = (ic, t, d, on, btn) => `<div class="r"><i>${ic}</i><div class="t"><b>${t}</b><small>${d}</small></div>${on ? '<span class="ok">✓ yoqilgan</span>' : btn}</div>`;
+      const restr = !st.accessibility || !st.notifications;
+      const accTxt = st.accEnabled && !st.accessibility ? "Sozlamada yoqilgan, lekin xizmat ishlamayapti — o'chirib, qaytadan yoqing." : "Tugmalarni bosish, matn yozish, Telegram, Instagram va boshqa ilovalar ichida ishlash.";
+      const ntfTxt = st.notifications && !st.notifBound ? "Ruxsat bor, lekin ulanmagan — o'chirib qayta yoqing yoki telefonni qayta ishga tushiring." : "Telegram, Instagram, WhatsApp, Facebook, WeChat, X, TikTok, Gmail, SMS — kim nima yozgani va javob berish.";
       $('phRows').innerHTML =
-        row('🖐', 'Ekranni boshqarish', "Tugmalarni bosish, matn yozish, Telegram va boshqa ilovalar ichida ishlash. «Maxsus imkoniyatlar» → «Yuklab olingan ilovalar» → <b>JARVIS · telefonni boshqarish</b> → yoqing.", st.accessibility, '<button data-ps="acc">Yoqish</button>') +
-        (st.accessibility ? '' : `<div class="w">⚠ Android 13+ da «Cheklangan sozlama» deb kulrang bo'lib tursa: <b>Ilova ma'lumotlari</b> → yuqoridagi ⋮ → <b>«Cheklangan sozlamalarga ruxsat berish»</b>, so'ng qaytadan yoqing. <button class="g" data-ps="app" style="margin-left:6px;padding:4px 9px">Ilova ma'lumotlari</button></div>`) +
-        row('💬', "Xabarlarni o'qish", 'Telegram, Instagram, WhatsApp, SMS — kim nima yozgani va ilovani ochmasdan javob berish. Ro\'yxatdan <b>JARVIS · xabarlar</b> ni yoqing.', st.notifications, '<button data-ps="ntf">Yoqish</button>') +
-        row('👥', "Kontaktlar, qo'ng'iroq, SMS", "Ism bo'yicha qo'ng'iroq qilish, SMS yuborish va o'qish, qo'ng'iroqlar tarixi.", st.contacts && st.call && st.sms, '<button data-ps="perm">Ruxsat berish</button>');
+        row('🖐', 'Ekranni boshqarish', accTxt, st.accessibility, '<button data-ps="acc">Yoqish</button>') +
+        row('💬', "Barcha xabarlarni o'qish", ntfTxt, st.notifications && st.notifBound !== false, '<button data-ps="ntf">Yoqish</button>') +
+        (restr ? `<div class="w"><b>⚠ «Cheklangan sozlama» chiqsa (Android 13+):</b><br>1) Avval <b>Yoqish</b>ni bosing — tugma kulrang yoki «ruxsat berilmagan» oynasi chiqadi, uni yoping.<br>2) <b>Ilova ma'lumotlari</b>ni oching → o'ng yuqoridagi <b>⋮</b> → <b>«Cheklangan sozlamalarga ruxsat berish»</b> (Honor'da: «Allow restricted settings») → barmoq izi/PIN.<br>3) Qaytib <b>Yoqish</b>ni bosing — endi yoqiladi.<div style="margin-top:6px"><button class="g" data-ps="app" style="padding:5px 10px">Ilova ma'lumotlari</button></div></div>` : '') +
+        row('👥', "Kontaktlar, qo'ng'iroq, SMS", "Ism yoki raqamning oxirgi raqamlari bo'yicha topish, qo'ng'iroq, SMS yuborish va o'qish, qo'ng'iroqlar tarixi.", st.contacts && st.call && st.sms && st.readSms && st.callLog, '<button data-ps="perm">Ruxsat berish</button>') +
+        (FP ? row('📁', 'Hujjatlar va xotira', "Telefondagi hujjat, rasm, video fayllarni ko'rish, ishlatilmaganlarini topish va siz tasdiqlagach o'chirish.", fs && fs.allFiles, '<button data-ps="files">Ruxsat berish</button>') : '') +
+        (HP ? row('❤️', 'Health Connect (soat, bilakuzuk)', hc && !hc.available ? "Health Connect o'rnatilmagan — o'rnating, so'ng Huawei Health / dFit / G Band ilovasida «Health Connect bilan ulashish»ni yoqing." : "Qadam, puls, uyqu, SpO₂, bosim — Huawei Health, dFit, G Band ma'lumotlari to'g'ridan Jarvisga.", hc && hc.available && hc.granted && hc.granted.length >= 4, `<button data-ps="hc">${hc && !hc.available ? "O'rnatish" : 'Ulash'}</button>`) : '') +
+        (wk ? `<div class="r" style="display:block;border-color:rgba(63,210,255,.45);background:rgba(63,210,255,.07)"><b>🌙 Qulfda va ekran o'chiq bo'lsa ham «Jarvis»</b><small>${wk.running ? (wk.ready ? '🟢 Tinglayapti' : '⏳ ovoz modeli tayyorlanmoqda') : '🔴 O\'chiq'}${wk.heard ? ' · oxirgi: ' + wk.heard : ''}. Bitta tugma — barcha ruxsatlar navbat bilan so'raladi, har biridan keyin shu yerga qayting.</small><div style="margin-top:8px"><button data-ps="wakeall">✨ Hammasini ketma-ket sozlash</button></div></div>` +
+              row('🎙', 'Mikrofon va bildirishnoma', 'Fonda «Jarvis» so\'zini eshitish uchun.', wk.mic && wk.notif, '<button data-ps="wmic">Ruxsat</button>') +
+              row('🔒', 'Qulflangan ekranda ochilish', 'Ekran o\'chiq/qulfda «Jarvis» deganda javob va tasdiq oynasi ko\'rinsin.', wk.fullscreen, '<button data-ps="fs">Ruxsat</button>') +
+              `<div class="w">Honor / Huawei'da qo'shimcha: <b>Ilova ma'lumotlari → Ruxsatlar → Qo'shimcha ruxsatlar</b> → <b>«Qulflangan ekranda ko'rsatish»</b> va <b>«Fonda qalqib chiquvchi oynalar»</b>ni yoqing. <button class="g" data-ps="app" style="margin-left:6px;padding:4px 9px">Ochish</button></div>` +
+              row('🌙', 'Ilova yopiq bo\'lsa ham «Jarvis»', "Boshqa ilovalar ustida ochilish — «Jarvis» deganda tasdiqlash oynasi ko'rinishi uchun.", wk.overlay, '<button data-ps="ov">Ruxsat</button>') +
+              row('🔋', 'Batareya cheklovisiz', 'Telefon Jarvisni fonda uxlatib qo\'ymasligi uchun.', wk.battery, '<button data-ps="bat">Ruxsat</button>') +
+              `<div class="r"><i>⚙</i><div class="t"><b>Avtomatik ishga tushish (Honor / Huawei)</b><small>«Ilovani ishga tushirish» → JARVIS → <b>Qo'lda boshqarish</b>: avtoishga tushish, ikkilamchi ishga tushish, fonda ishlash — uchalasini yoqing.</small></div><button class="g" data-ps="auto">Ochish</button></div>` : '');
     }
   };
   // ilova ochilganda: hali sozlanmagan bo'lsa, bir marta eslatamiz
   setTimeout(async () => { try { if (localStorage.getItem('jarvis_phone_intro')) return; const st = await P.status(); if (!st.accessibility || !st.notifications) { localStorage.setItem('jarvis_phone_intro', '1'); addMsg('j', "📱 **Yangi imkoniyat: telefonni boshqarish.** Endi «Fonarni yoq», «Akmalga qo'ng'iroq qil», «Telegramda kim nima yozdi?», «Dilshodga javob yoz» deyishingiz mumkin. Buning uchun bir marta ruxsatlarni yoqing — **Ilovalar → 📱 Telefon boshqaruvi**."); } } catch (e) {} }, 6000);
+
+  /* ---- Tasdiqlash: ilova fonda bo'lsa oldinga chiqadi, "ha / yo'q"ni ovoz bilan qabul qiladi ---- */
+  try {
+    const _cb = window.confirmBox;
+    if (P && typeof _cb === 'function') {
+      const YES = /^(ha+|xa+|ha\s|albatta|tasdiq|yubor|jo'nat|mayli|xo'p|ok|okey|bajar|qil|да|ага|конечно|yes)/i;
+      const NO = /(yo'?q|yoq|kerak\s*emas|bekor|to'xta|qo'y|нет|не надо|отмена|^no\b)/i;
+      window.confirmBox = function (title, desc, payload) {
+        if (document.hidden || window.__bgCmd) { try { P.front(); } catch (e) {} }
+        const pr = _cb(title, desc, payload);
+        const wOn = (() => { try { return typeof W !== 'undefined' && W.on; } catch (e) { return false; } })();
+        if (!wOn && P.listenOnce) (async () => {
+          const on = () => { const m = document.getElementById('modal'); return m && m.classList.contains('on'); };
+          await new Promise(r => setTimeout(r, 700));
+          for (let w = 0; w < 40 && on() && typeof S !== 'undefined' && S.mode === 'speaking'; w++) await new Promise(r => setTimeout(r, 250));
+          for (let k = 0; k < 2 && on(); k++) {
+            let t = ''; try { const r = await P.listenOnce({ timeout: 7000 }); t = String((r && r.text) || '').trim(); } catch (e) {}
+            if (!on()) return; if (!t) continue;
+            if (NO.test(t)) { closeModal(false); return; }
+            if (YES.test(t)) { closeModal(true); return; }
+          }
+        })();
+        return pr;
+      };
+    }
+  } catch (e) {}
 })();

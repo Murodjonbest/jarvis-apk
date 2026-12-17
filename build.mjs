@@ -5,7 +5,7 @@ fs.rmSync(W, { recursive: true, force: true }); fs.mkdirSync(W + '/lib', { recur
 fs.cpSync(S + '/app/vendor', W + '/vendor', { recursive: true });
 fs.copyFileSync('node_modules/@capacitor/core/dist/capacitor.js', W + '/lib/capacitor.js');
 fs.copyFileSync('node_modules/scrypt-js/scrypt.js', W + '/lib/scrypt.js');
-for (const f of ['native.js', 'tts-polyfill.js', 'mobile.css', 'mobile.js', 'phone.js']) fs.copyFileSync(S + '/' + f, W + '/' + f);
+for (const f of ['native.js', 'tts-polyfill.js', 'mobile.css', 'mobile.js', 'phone.js', 'phone-x.js']) fs.copyFileSync(S + '/' + f, W + '/' + f);
 fs.copyFileSync(S + '/app/notiq.html', W + '/notiq.html');
 fs.cpSync('oqi/app', W + '/oqi', { recursive: true, filter: f => !/vosk/.test(path.basename(f)) });
 
@@ -40,6 +40,6 @@ for (const f of NAF) fs.copyFileSync(DA + '/' + f, W + '/' + f);
 for (const d of ['vendor/three', 'vendor/earth', 'vendor/tf', 'vendor/leaflet', 'models']) if (fs.existsSync(DA + '/' + d)) fs.cpSync(DA + '/' + d, W + '/' + d, { recursive: true });
 const dh = fs.readFileSync(DA + '/index.html', 'utf8'); const nm = dh.match(/<link rel="stylesheet" href="nafis\.css">[\s\S]*?(?=<\/body>)/);
 if (!nm) throw new Error('NAFIS teglari topilmadi');
-html = html.replace(/<\/body>(?![\s\S]*<\/body>)/, '<script src="mobile.js"></script>' + nm[0] + '<script src="phone.js"></script></body>');
+html = html.replace(/<\/body>(?![\s\S]*<\/body>)/, '<script src="mobile.js"></script>' + nm[0] + '<script src="phone.js"></script><script src="phone-x.js"></script></body>');
 fs.writeFileSync(W + '/index.html', html);
 console.log('www tayyor:', fs.readdirSync(W).join(', '));

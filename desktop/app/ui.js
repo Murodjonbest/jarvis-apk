@@ -54,7 +54,7 @@
     h += '<h4>ILOVALAR VA ASBOBLAR</h4><div class="grid">' + apps.map((b, i) => { const [ic, t] = splitLabel(b.textContent); return `<button class="app" data-a="${i}"><span class="i">${ic}</span>${esc(t)}</button>`; }).join('') + '</div>';
     const NF = [['👁', "Ko'z · Kamera", () => window.nafisKo && window.nafisKo.open()], ['🌍', 'Orbital 3D', () => window.nafisOrbit && window.nafisOrbit.open()], ['🧊', 'Material 3D', () => window.nafisOrbit && window.nafisOrbit.open({ mode: 'material' })],
       ['🧠', 'AI Markaz', () => window.nafisHub && window.nafisHub.open()], ['⌚', 'Qurilmalar', () => window.nafisDev && window.nafisDev.open()], ['🫀', 'Tana atlasi', () => window.nafisLab && window.nafisLab.body()],
-      ['⚛️', 'Elementlar', () => window.nafisLab && window.nafisLab.elements()], ['🧬', '3D Laboratoriya', () => window.nafisHolo && window.nafisHolo.open()], ['📱', 'Telefon boshqaruvi', () => window.phoneSetup && window.phoneSetup()], ['🎨', 'Launcher', () => window.nafisSkin && window.nafisSkin.openL()]].filter(x => /Ko'z/.test(x[1]) ? window.nafisKo : /Orbital|Material/.test(x[1]) ? window.nafisOrbit : /Markaz/.test(x[1]) ? window.nafisHub : /Qurilma/.test(x[1]) ? window.nafisDev : /Launcher/.test(x[1]) ? window.nafisSkin : /Laboratoriya/.test(x[1]) ? window.nafisHolo : /Telefon/.test(x[1]) ? window.phoneSetup : window.nafisLab);
+      ['⚛️', 'Elementlar', () => window.nafisLab && window.nafisLab.elements()], ['🧬', '3D Laboratoriya', () => window.nafisHolo && window.nafisHolo.open()], ['📱', 'Telefon boshqaruvi', () => window.phoneSetup && window.phoneSetup()], ['🗂', 'Fayllar va xotira', () => window.filesPanel && window.filesPanel()], ['💬', 'Suhbatlar', () => window.chatsOpen && window.chatsOpen()], ['🎨', 'Launcher', () => window.nafisSkin && window.nafisSkin.openL()]].filter(x => /Ko'z/.test(x[1]) ? window.nafisKo : /Orbital|Material/.test(x[1]) ? window.nafisOrbit : /Markaz/.test(x[1]) ? window.nafisHub : /Qurilma/.test(x[1]) ? window.nafisDev : /Launcher/.test(x[1]) ? window.nafisSkin : /Laboratoriya/.test(x[1]) ? window.nafisHolo : /Telefon/.test(x[1]) ? window.phoneSetup : /Fayllar/.test(x[1]) ? (window.filesPanel || window.__phoneP) : /Suhbatlar/.test(x[1]) ? (window.chatsOpen || window.nafisChats || 1) : window.nafisLab);
     if (NF.length) h += '<h4>JARVIS PRO</h4><div class="grid">' + NF.map((x, i) => `<button class="app" data-n="${i}"><span class="i">${x[0]}</span>${esc(x[1])}</button>`).join('') + '</div>';
     sheet.innerHTML = h;
     sheet.onclick = e => {
@@ -198,6 +198,17 @@
   };
   // xizmat "Jarvis"ni eshitganda (ilova ochiq bo'lsa ham) — shu yerda javob beramiz
   try { WakeP && WakeP.addListener('wake', () => window.onNativeWake && window.onNativeWake()); } catch (e) {}
+  // ilova yopiq/fonda: xizmat "Jarvis …" buyrug'ini o'zi yozib oldi — shu zahoti bajaramiz
+  window.__bgCmd = false;
+  window.onNativeCommand = async function (text) {
+    const t = String(text || '').trim(); if (!t) return;
+    window.__bgCmd = document.hidden; try { show('center'); } catch (e) {}
+    try { typeof act === 'function' && act('🎙 Fondan buyruq: ' + t, 'w'); } catch (e) {}
+    try { if (typeof wakeCommand === 'function') await wakeCommand(t); else await ask(t, { voice: true }); }
+    catch (e) { try { toast(e.message || String(e)); } catch (_) {} }
+    finally { window.__bgCmd = false; }
+  };
+  try { WakeP && WakeP.addListener('command', e => window.onNativeCommand(e && e.text)); } catch (e) {}
   // xizmat ishlayotganda WebView o'zi alohida tinglamaydi (mikrofon va internet limiti tejaladi)
   setInterval(async () => { const st = await wst(); if (st && st.running && typeof W !== 'undefined' && W.on && !W.await && typeof wakeOff === 'function') { wakeOff(); } }, 5000);
   // doim tayyor: fon xizmati o'zi yoqiladi (o'chirib qo'ymagan bo'lsangiz)

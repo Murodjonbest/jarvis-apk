@@ -80,8 +80,10 @@ public class WakeService extends Service implements RecognitionListener {
             .setContentIntent(pi)
             .addAction(new Notification.Action.Builder(null, "To'xtatish", ps).build());
         Notification n = b.build();
-        if (Build.VERSION.SDK_INT >= 30) startForeground(77, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
-        else startForeground(77, n);
+        try {
+            if (Build.VERSION.SDK_INT >= 30) startForeground(77, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
+            else startForeground(77, n);
+        } catch (Exception e) { lastError = "Fon xizmati ochilmadi (ilovani bir marta oching): " + e.getMessage(); Log.e(TAG, lastError); }
     }
 
     private void startListening() {
@@ -100,13 +102,19 @@ public class WakeService extends Service implements RecognitionListener {
 
     static void setAppVisible(boolean v) { appVisible = v; }
 
+    /** Boshqa joyda mikrofon kerak (bir martalik tinglash): Vosk'ni butunlay bo'shatamiz yoki qayta yoqamiz. */
+    static void hold(boolean h) {
+        busy = h; WakeService s = self; if (s == null) return;
+        s.main.post(() -> { try { if (h) { if (s.speech != null) { s.speech.stop(); s.speech.shutdown(); s.speech = null; } } else if (s.speech == null) s.startListening(); } catch (Exception ignored) {} });
+    }
+
     /** Ilova o'zi mikrofonni ishlatayotganda (buyruq yozib olish) — vaqtincha to'xtaymiz. */
     static void setBusy(boolean b) {
         busy = b;
         WakeService s = self;
         if (s != null && s.speech != null) {
             try { s.speech.setPause(b); } catch (Exception ignored) {}
-        }
+        } else if (s != null && !b && s.model != null) s.main.post(() -> { if (s.speech == null && !busy) s.startListening(); });
     }
 
     private void check(String json, String field) {
@@ -123,12 +131,83 @@ public class WakeService extends Service implements RecognitionListener {
         if (now - lastHit < 4000 || busy) return;
         lastHit = now;
         if (appVisible && WakePlugin.instance != null) { WakePlugin.instance.fireWake(); return; }
+        // ilova ko'rinmayapti: buyruqni shu yerning o'zida tinglaymiz (ilovani ochmasdan)
+        if (android.speech.SpeechRecognizer.isRecognitionAvailable(this)) { listenCommand(); return; }
+        openApp(null);
+    }
+
+    private android.speech.SpeechRecognizer cmdRec;
+    private final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+    private void beep(int tone) { try { android.media.ToneGenerator tg = new android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC, 85); tg.startTone(tone, 160); main.postDelayed(tg::release, 400); } catch (Exception ignored) {} }
+
+    /** "Jarvis" dan keyin aytilgan buyruqni Android nutqni tanish orqali yozib olamiz. */
+    private void listenCommand() {
+        busy = true;
+        try { if (speech != null) { speech.stop(); speech.shutdown(); speech = null; } } catch (Exception ignored) {}
+        beep(android.media.ToneGenerator.TONE_PROP_BEEP2);
+        main.postDelayed(() -> {
+            try {
+                if (cmdRec != null) { try { cmdRec.destroy(); } catch (Exception ignored) {} }
+                cmdRec = android.speech.SpeechRecognizer.createSpeechRecognizer(this);
+                Intent it = new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                it.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                it.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "uz-UZ");
+                it.putExtra(android.speech.RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+                it.putExtra(android.speech.RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1300L);
+                it.putExtra(android.speech.RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1300L);
+                cmdRec.setRecognitionListener(new android.speech.RecognitionListener() {
+                    @Override public void onReadyForSpeech(android.os.Bundle b) {}
+                    @Override public void onBeginningOfSpeech() {}
+                    @Override public void onRmsChanged(float v) {}
+                    @Override public void onBufferReceived(byte[] b) {}
+                    @Override public void onEndOfSpeech() {}
+                    @Override public void onPartialResults(android.os.Bundle b) {}
+                    @Override public void onEvent(int t, android.os.Bundle b) {}
+                    @Override public void onError(int e) {
+                        Log.w(TAG, "cmd err " + e);
+                        if (e == android.speech.SpeechRecognizer.ERROR_NO_MATCH || e == android.speech.SpeechRecognizer.ERROR_SPEECH_TIMEOUT) finishCmd(null);
+                        else main.post(() -> { try { if (cmdRec != null) { cmdRec.destroy(); cmdRec = null; } } catch (Exception ignored) {} busy = false; openApp(null); main.postDelayed(() -> { if (speech == null && !busy) startListening(); }, 25000); });
+                    }
+                    @Override public void onResults(android.os.Bundle b) {
+                        java.util.ArrayList<String> r = b.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION);
+                        finishCmd(r != null && !r.isEmpty() ? r.get(0) : null);
+                    }
+                });
+                cmdRec.startListening(it);
+                main.postDelayed(() -> { if (cmdRec != null && busy) { try { cmdRec.stopListening(); } catch (Exception ignored) {} } }, 12000);
+            } catch (Exception e) { Log.e(TAG, "cmd: " + e.getMessage()); finishCmd(null); }
+        }, 250);
+    }
+
+    private void finishCmd(String text) {
+        main.post(() -> {
+            try { if (cmdRec != null) { cmdRec.destroy(); cmdRec = null; } } catch (Exception ignored) {}
+            busy = false;
+            String t = text == null ? "" : text.trim().replaceFirst("(?i)^(hey\\s+)?(jarvis|джарвис|жарвис)[\\s,.!]*", "");
+            if (t.length() < 2) { beep(android.media.ToneGenerator.TONE_PROP_NACK); startListening(); return; }
+            lastHeard = "buyruq: " + t;
+            WakePlugin w = WakePlugin.instance;
+            android.app.KeyguardManager km = (android.app.KeyguardManager) getSystemService(KEYGUARD_SERVICE);
+            boolean locked = km != null && km.isKeyguardLocked();
+            android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+            boolean screenOff = pm != null && !pm.isInteractive();
+            // qulf/ekran o'chiq: Jarvis qulf ustida ochiladi (javob va tasdiq ko'rinsin); aks holda fonda bajaradi
+            if (w != null && w.alive() && !locked && !screenOff) { w.fireCommand(t); beep(android.media.ToneGenerator.TONE_PROP_ACK); }
+            else openApp(t);
+            startListening();
+        });
+    }
+
+    /** Ilovani oldinga chiqarish (buyruq bo'lsa — birga yuboriladi). */
+    private void openApp(String cmd) {
         try { if (speech != null) speech.setPause(true); } catch (Exception ignored) {}
         PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
         @SuppressWarnings("deprecation")
         PowerManager.WakeLock screen = pm.newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK | PowerManager.ACQUIRE_CAUSES_WAKEUP, "jarvis:screen");
         screen.acquire(8000);
-        Intent i = new Intent(this, MainActivity.class).putExtra("jarvis_wake", true)
+        Intent i = new Intent(this, MainActivity.class).putExtra("jarvis_wake", true);
+        if (cmd != null) i.putExtra("jarvis_cmd", cmd);
+        i
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
         try { startActivity(i); } catch (Exception e) { Log.e(TAG, "activity: " + e.getMessage()); }
         // zaxira: to'liq ekranli bildirishnoma (fon cheklovi bo'lsa)
