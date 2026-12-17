@@ -19,6 +19,9 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(SpeechPlugin.class);
         registerPlugin(PhonePlugin.class);
         registerPlugin(UzTtsPlugin.class);
+        registerPlugin(JarvisHealthPlugin.class);
+        registerPlugin(BleHrPlugin.class);
+        registerPlugin(FilesPlugin.class);
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (bridge != null && bridge.getWebView() != null) bridge.getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);

@@ -50,19 +50,28 @@ public class PhonePlugin extends Plugin {
     private JSObject ok() { JSObject r = new JSObject(); r.put("ok", true); return r; }
     private JSObject err(String m) { JSObject r = new JSObject(); r.put("error", m); return r; }
 
-    private boolean accOn() {
+    private boolean accEnabled() {
+        try { android.view.accessibility.AccessibilityManager am = (android.view.accessibility.AccessibilityManager) ctx().getSystemService(Context.ACCESSIBILITY_SERVICE);
+            for (android.accessibilityservice.AccessibilityServiceInfo i : am.getEnabledAccessibilityServiceList(android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_ALL_MASK))
+                if (i.getResolveInfo() != null && i.getResolveInfo().serviceInfo != null && ctx().getPackageName().equals(i.getResolveInfo().serviceInfo.packageName)) return true;
+        } catch (Exception ignored) {}
         String s = Settings.Secure.getString(ctx().getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
-        return s != null && s.contains(ctx().getPackageName() + "/") && JarvisAccessibility.I != null;
+        return s != null && s.contains(ctx().getPackageName() + "/");
     }
+    private boolean accOn() { return accEnabled() && JarvisAccessibility.I != null; }
+    private ComponentName notifCn() { return new ComponentName(ctx(), JarvisNotifListener.class); }
     private boolean notifOn() {
+        try { if (androidx.core.app.NotificationManagerCompat.getEnabledListenerPackages(ctx()).contains(ctx().getPackageName())) return true; } catch (Exception ignored) {}
         String s = Settings.Secure.getString(ctx().getContentResolver(), "enabled_notification_listeners");
-        return s != null && s.contains(new ComponentName(ctx(), JarvisNotifListener.class).flattenToString());
+        return s != null && s.contains(notifCn().flattenToString());
     }
+    private void rebind() { try { if (notifOn() && JarvisNotifListener.I == null && Build.VERSION.SDK_INT >= 24) android.service.notification.NotificationListenerService.requestRebind(notifCn()); } catch (Exception ignored) {} }
 
     @PluginMethod
     public void status(PluginCall call) {
         JSObject r = new JSObject();
-        r.put("accessibility", accOn()); r.put("notifications", notifOn());
+        rebind();
+        r.put("accessibility", accOn()); r.put("accEnabled", accEnabled()); r.put("notifications", notifOn()); r.put("notifBound", JarvisNotifListener.I != null);
         r.put("contacts", has(Manifest.permission.READ_CONTACTS)); r.put("call", has(Manifest.permission.CALL_PHONE));
         r.put("sms", has(Manifest.permission.SEND_SMS)); r.put("readSms", has(Manifest.permission.READ_SMS)); r.put("callLog", has(Manifest.permission.READ_CALL_LOG));
         r.put("sdk", Build.VERSION.SDK_INT); r.put("model", Build.MANUFACTURER + " " + Build.MODEL);
@@ -75,7 +84,12 @@ public class PhonePlugin extends Plugin {
         try {
             Intent i;
             switch (w) {
-                case "notifications": i = new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"); break;
+                case "notifications":
+                    if (Build.VERSION.SDK_INT >= 30) { i = new Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS); i.putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, notifCn().flattenToString());
+                        if (i.resolveActivity(ctx().getPackageManager()) == null) i = new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"); }
+                    else i = new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"); break;
+                case "accDetail": i = new Intent("android.settings.ACCESSIBILITY_DETAILS_SETTINGS"); i.putExtra(Intent.EXTRA_COMPONENT_NAME, new ComponentName(ctx(), JarvisAccessibility.class).flattenToString());
+                    if (i.resolveActivity(ctx().getPackageManager()) == null) i = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS); break;
                 case "app": i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx().getPackageName())); break;
                 case "write": i = new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:" + ctx().getPackageName())); break;
                 default: i = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
@@ -303,6 +317,7 @@ public class PhonePlugin extends Plugin {
     @PluginMethod
     public void messages(PluginCall call) {
         JSObject r = new JSObject();
+        rebind();
         try { r.put("json", JarvisNotifListener.list(ctx()).toString()); r.put("listener", notifOn());
             if (!notifOn()) r.put("acc", JarvisAccessibility.notifications().toString());
         } catch (Exception e) { r.put("error", e.getMessage()); }
