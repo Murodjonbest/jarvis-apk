@@ -52,8 +52,13 @@
     let h = '<div class="grab"></div>';
     if (wins.length) h += '<h4>OCHIQ OYNALAR</h4><div class="wl">' + wins.map((b, i) => `<button data-w="${i}"><span>${esc(b.textContent)}</span><i data-x="${i}">✕</i></button>`).join('') + '</div>';
     h += '<h4>ILOVALAR VA ASBOBLAR</h4><div class="grid">' + apps.map((b, i) => { const [ic, t] = splitLabel(b.textContent); return `<button class="app" data-a="${i}"><span class="i">${ic}</span>${esc(t)}</button>`; }).join('') + '</div>';
+    const NF = [['👁', "Ko'z · Kamera", () => window.nafisKo && window.nafisKo.open()], ['🌍', 'Orbital 3D', () => window.nafisOrbit && window.nafisOrbit.open()], ['🧊', 'Material 3D', () => window.nafisOrbit && window.nafisOrbit.open({ mode: 'material' })],
+      ['🧠', 'AI Markaz', () => window.nafisHub && window.nafisHub.open()], ['⌚', 'Qurilmalar', () => window.nafisDev && window.nafisDev.open()], ['🫀', 'Tana atlasi', () => window.nafisLab && window.nafisLab.body()],
+      ['⚛️', 'Elementlar', () => window.nafisLab && window.nafisLab.elements()], ['🎨', 'Launcher', () => window.nafisSkin && window.nafisSkin.openL()]].filter(x => /Ko'z/.test(x[1]) ? window.nafisKo : /Orbital|Material/.test(x[1]) ? window.nafisOrbit : /Markaz/.test(x[1]) ? window.nafisHub : /Qurilma/.test(x[1]) ? window.nafisDev : /Launcher/.test(x[1]) ? window.nafisSkin : window.nafisLab);
+    if (NF.length) h += '<h4>JARVIS PRO</h4><div class="grid">' + NF.map((x, i) => `<button class="app" data-n="${i}"><span class="i">${x[0]}</span>${esc(x[1])}</button>`).join('') + '</div>';
     sheet.innerHTML = h;
     sheet.onclick = e => {
+      const nf = e.target.closest('[data-n]'); if (nf) { closeSheet(); try { NF[+nf.dataset.n][2](); } catch (er) {} return; }
       const x = e.target.closest('[data-x]'); if (x) { e.stopPropagation(); const w = winIds()[+x.dataset.x]; try { closeWin(w); } catch (er) {} openSheet(); return; }
       const w = e.target.closest('[data-w]'); if (w) { closeSheet(); wins[+w.dataset.w].click(); setOn('apps'); return; }
       const a = e.target.closest('[data-a]'); if (a) { closeSheet(); apps[+a.dataset.a].click(); setOn('apps'); }
