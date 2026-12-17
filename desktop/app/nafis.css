@@ -139,3 +139,13 @@ body.mob:not(.desk) .nfGrid{grid-template-columns:repeat(2,1fr)}
 
 /* yig'ilgan holatda ham 'o'ylayapman · N s' ko'rinsin */
 #nfHome.compact #nfSub:not([data-m="idle"]){display:flex;order:3;font-size:11px;letter-spacing:2px}
+
+/* telefon: yuqori qator sig'sin — sana bir qatorda, tugmalar ekrandan chiqmasin */
+@media (max-width:600px){
+  #nfHome .top{flex-wrap:wrap;row-gap:8px}
+  #nfHome .nfHud{gap:10px;flex-wrap:nowrap;white-space:nowrap;min-width:0;overflow:hidden;font-size:11px;letter-spacing:.5px}
+  #nfHome .nfHud>span{flex:0 0 auto}
+  #nfHome .nfHud #nfDate{flex:0 1 auto;overflow:hidden;text-overflow:ellipsis}
+  #nfHome .tools{margin-left:auto;gap:5px;flex:0 0 auto}
+  #nfHome .nfIco,body.nfp #nfHome .nfIco{width:30px;height:30px;font-size:14px}
+}

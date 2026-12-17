@@ -19,6 +19,10 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (bridge != null && bridge.getWebView() != null) bridge.getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);
+        // tizim panellari orqasi ham Jarvis foni rangida, belgilar oq
+        getWindow().getDecorView().setBackgroundColor(0xFF03080F);
+        new androidx.core.view.WindowInsetsControllerCompat(getWindow(), getWindow().getDecorView()).setAppearanceLightStatusBars(false);
+        new androidx.core.view.WindowInsetsControllerCompat(getWindow(), getWindow().getDecorView()).setAppearanceLightNavigationBars(false);
         fitKeyboard();
         handleWake(getIntent(), 2500);
     }
@@ -30,11 +34,14 @@ public class MainActivity extends BridgeActivity {
         final View wv = bridge.getWebView();
         ViewCompat.setOnApplyWindowInsetsListener(wv, (v, insets) -> {
             Insets ime = insets.getInsets(WindowInsetsCompat.Type.ime());
+            // holat qatori (soat, belgilar) va pastki imo-ishora chizig'i ostiga kontent chiqmasin
+            Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
             ViewGroup.LayoutParams lp = v.getLayoutParams();
             if (lp instanceof ViewGroup.MarginLayoutParams) {
                 ViewGroup.MarginLayoutParams mp = (ViewGroup.MarginLayoutParams) lp;
-                int b = insets.isVisible(WindowInsetsCompat.Type.ime()) ? ime.bottom : 0;
-                if (mp.bottomMargin != b) { mp.bottomMargin = b; v.setLayoutParams(mp); }
+                int b = Math.max(insets.isVisible(WindowInsetsCompat.Type.ime()) ? ime.bottom : 0, bars.bottom);
+                if (mp.bottomMargin != b || mp.topMargin != bars.top || mp.leftMargin != bars.left || mp.rightMargin != bars.right) {
+                    mp.bottomMargin = b; mp.topMargin = bars.top; mp.leftMargin = bars.left; mp.rightMargin = bars.right; v.setLayoutParams(mp); }
             }
             return insets;
         });
