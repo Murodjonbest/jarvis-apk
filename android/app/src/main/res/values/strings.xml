@@ -4,4 +4,5 @@
     <string name="title_activity_main">JARVIS</string>
     <string name="package_name">uz.murodjon.jarvis</string>
     <string name="custom_url_scheme">uz.murodjon.jarvis</string>
+    <string name="acc_desc">JARVIS sizning ovozli buyruqlaringiz bo\'yicha ekrandagi tugmalarni bosadi, matn yozadi va ilovalar ichida ishlaydi (masalan, Telegramda xabar yuborish). Bank va to\'lov ilovalarida hech narsa bosmaydi. Ma\'lumotlar hech qayerga yuborilmaydi — faqat siz bergan buyruqni bajarish uchun ishlatiladi.</string>
 </resources>

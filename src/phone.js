@@ -1,0 +1,263 @@
+/* JARVIS · TELEFONNI BOSHQARISH (faqat Android ilovada)
+   Fonar, ovoz, musiqa, budilnik/taymer, sozlamalar, ilovalarni ochish, kontaktdan qo'ng'iroq, SMS,
+   Telegram/Instagram/WhatsApp/SMS xabarlarini o'qish va ularga javob berish, ekrandagi tugmalarni bosib
+   istalgan ilova ichida ishlash (Maxsus imkoniyatlar xizmati orqali). */
+(function () {
+  'use strict';
+  if (!window.JARVIS_MOBILE) return;
+  const CE = window.capacitorExports || {};
+  let P = null; try { P = window.__phoneP || (window.__phoneP = CE.registerPlugin('Phone')); } catch (e) {}
+  if (!P) return;
+  const $ = id => document.getElementById(id);
+  const toast = (t, h) => { try { showToast(t, h); } catch (e) {} };
+  const say = t => { try { speak(t, { force: true }); } catch (e) {} };
+
+  /* ---------- yordamchilar ---------- */
+  const CYR = { 'а':'a','б':'b','в':'v','г':'g','ғ':"g'",'д':'d','е':'e','ё':'yo','ж':'j','з':'z','и':'i','й':'y','к':'k','қ':'q','л':'l','м':'m','н':'n','о':'o','ў':"o'",'п':'p','р':'r','с':'s','т':'t','у':'u','ф':'f','х':'x','ҳ':'h','ц':'s','ч':'ch','ш':'sh','щ':'sh','ъ':'','ы':'i','ь':'','э':'e','ю':'yu','я':'ya' };
+  const norm = s => String(s || '').toLowerCase().replace(/[а-яёўқғҳ]/g, c => CYR[c] != null ? CYR[c] : c).replace(/[ʻ’‘`']/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim()
+    .replace(/kh/g, 'x').replace(/w/g, 'v');
+  const digits = s => String(s || '').replace(/[^\d+]/g, '');
+  // so'z oxiridagi qo'shimchalar (Akmalga, akamni, dadamga ...) olib tashlanadi
+  const stem = w => w.replace(/(lar|ning|niki|dagi|ga|ka|qa|ni|dan|da|ning|im|ing|ga)$/,'');
+  function score(name, q) {
+    const n = norm(name), qs = norm(q).split(' ').filter(Boolean).map(stem).filter(w => w.length > 1);
+    if (!qs.length) return 0; let s = 0;
+    for (const w of qs) { if (n.split(' ').some(t => t === w)) s += 3; else if (n.split(' ').some(t => t.startsWith(w) || w.startsWith(t) && t.length > 2)) s += 2; else if (n.includes(w)) s += 1; else s -= 1; }
+    return s;
+  }
+  let CONTACTS = null, CT = 0, APPS = null;
+  async function contacts() {
+    if (CONTACTS && Date.now() - CT < 10 * 60000) return CONTACTS;
+    let r = await P.contacts();
+    if (r.error === 'no_perm_contacts') { await P.requestPerms({ list: ['contacts', 'call', 'sms', 'callLog'] }); await new Promise(z => setTimeout(z, 4000)); r = await P.contacts(); }
+    if (r.error) throw new Error(r.error === 'no_perm_contacts' ? "Kontaktlarni o'qishga ruxsat berilmagan. Ruxsat oynasida «Ruxsat berish»ni bosing yoki 📱 Telefon boshqaruvi bo'limidan yoqing." : r.error);
+    CONTACTS = r.list || []; CT = Date.now(); return CONTACTS;
+  }
+  async function findContact(q) {
+    const L = await contacts(); const d = digits(q);
+    if (d.length >= 5) { const m = L.filter(c => digits(c.num).endsWith(d.slice(-9))); if (m.length) return m; return [{ name: q, num: d }]; }
+    const sc = L.map(c => [c, score(c.name, q)]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]);
+    if (!sc.length) return [];
+    const top = sc[0][1]; return sc.filter(x => x[1] >= top - 0).slice(0, 6).map(x => x[0]);
+  }
+  const nameOf = async num => { try { const L = await contacts(); const d = digits(num).slice(-9); const c = d.length >= 7 && L.find(x => digits(x.num).endsWith(d)); return c ? c.name : num; } catch (e) { return num; } };
+  const APPMAP = { telegram: 'org.telegram.messenger', 'telegram x': 'org.thunderdog.challegram', instagram: 'com.instagram.android', whatsapp: 'com.whatsapp', youtube: 'com.google.android.youtube', chrome: 'com.android.chrome',
+    gmail: 'com.google.android.gm', xarita: 'com.google.android.apps.maps', maps: 'com.google.android.apps.maps', kamera: '', camera: '', imo: 'com.imo.android.imoim', tiktok: 'com.zhiliaoapp.musically', facebook: 'com.facebook.katana' };
+  async function apps() { if (APPS) return APPS; const r = await P.apps(); APPS = r.apps || []; return APPS; }
+  async function findApp(q) {
+    const n = norm(q); const L = await apps(); if (APPMAP[n] && L.some(a => a.pkg === APPMAP[n])) return L.find(a => a.pkg === APPMAP[n]);
+    const sc = L.map(a => [a, norm(a.name) === n ? 10 : score(a.name, q) + (norm(a.pkg).includes(n.replace(/ /g, '')) ? 2 : 0)]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]);
+    return sc.length ? sc[0][0] : null;
+  }
+  const pkgOf = async app => { if (!app) return ''; const a = await findApp(app); return a ? a.pkg : (APPMAP[norm(app)] || ''); };
+  function needAccess(what) {
+    setTimeout(() => window.phoneSetup && window.phoneSetup(), 300);
+    return { ok: false, error: `${what} uchun ruxsat kerak. Ekranda «📱 Telefon boshqaruvi» oynasi ochildi — foydalanuvchiga o'sha yerda tegishli tugmani bosishini qisqa ayt.` };
+  }
+  // ekranni AI uchun ixcham matnga aylantirish
+  function screenText(s) {
+    if (!s || s.error) return s && s.error === 'no_access' ? null : 'Ekran o\'qilmadi';
+    const L = (s.items || []).map(o => {
+      const f = []; if (o.edit) f.push('✎yozish'); if (o.click) f.push('bosiladi'); if (o.scroll) f.push('suriladi'); if (o.on != null) f.push(o.on ? '☑' : '☐'); if (o.focus) f.push('fokus');
+      return `[${o.i}] ${o.c}${o.t ? ' "' + o.t.replace(/\s+/g, ' ') + '"' : ''}${o.h ? ' (maslahat: ' + o.h + ')' : ''}${f.length ? ' · ' + f.join(',') : ''}`;
+    });
+    return `Ilova: ${s.app || '?'} (${s.pkg || '?'})${s.blocked ? ' — ⛔ BANK/TO\'LOV ILOVASI: Jarvis bu yerda bosmaydi va yozmaydi' : ''}\n` + (L.length ? L.slice(0, 110).join('\n') : '(elementlar yo\'q)');
+  }
+  const SENDY = /(yubor|jo['ʻ’]?nat|send|отправ|post|javob ber|reply)/i;
+  const PAYY = /(to['ʻ’]?la|to['ʻ’]?lov|pay|оплат|перевод|o['ʻ’]?tkaz|sotib ol|buy|купить|karta|card)/i;
+  const DELY = /(o['ʻ’]?chir|delete|удал|tozala|clear)/i;
+  let LAST = null; // oxirgi ekran
+  async function uiAct(op, a) {
+    const st = await P.status(); if (!st.accessibility) return needAccess('Ekrandagi tugmalarni bosish');
+    if (op === 'tap') {
+      const el = LAST && a.index != null ? (LAST.items || []).find(x => x.i === +a.index) : null; const label = (el && (el.t || el.h)) || a.text || '';
+      if (PAYY.test(label)) { const ok = await confirmBox("TO'LOV TUGMASI", `Jarvis «${label}» tugmasini bosmoqchi. Bu pul bilan bog'liq bo'lishi mumkin.`, LAST ? LAST.app : ''); if (!ok) return { ok: false, error: 'Foydalanuvchi rad etdi' }; }
+      else if (SENDY.test(label) || DELY.test(label)) { const ok = await aiConfirm(DELY.test(label) ? "O'CHIRISH" : 'YUBORISH', `«${label}» tugmasini bosish (${LAST ? LAST.app : ''})`, label); if (!ok) return { ok: false, error: 'Foydalanuvchi rad etdi' }; }
+    }
+    const r = await P.act(Object.assign({ op }, a.index != null ? { index: +a.index } : {}, a.text != null ? { text: String(a.text) } : {}, a.x != null ? { x: +a.x, y: +a.y } : {}, op === 'swipe' ? { x1: +a.x1, y1: +a.y1, x2: +a.x2, y2: +a.y2 } : {}, { wait: a.wait || 900 }));
+    if (r.error === 'no_access') return needAccess('Ekrandagi tugmalarni bosish');
+    if (r.screen) LAST = r.screen;
+    return (r.result === 'ok' ? 'Bajarildi.' : 'Natija: ' + r.result) + '\n\nHOZIRGI EKRAN:\n' + screenText(r.screen);
+  }
+  const fmtT = t => { const d = new Date(t), n = new Date(); const p = x => String(x).padStart(2, '0'); return (d.toDateString() === n.toDateString() ? '' : p(d.getDate()) + '.' + p(d.getMonth() + 1) + ' ') + p(d.getHours()) + ':' + p(d.getMinutes()); };
+  let MSGS = [];
+  async function messages(a) {
+    const r = await P.messages(); let L = []; try { L = JSON.parse(r.json || '[]'); } catch (e) {}
+    if (!r.listener) { try { L = L.concat(JSON.parse(r.acc || '[]').map(x => ({ app: x.app, pkg: x.pkg, from: '', text: x.text, at: x.at, canReply: false }))); } catch (e) {} }
+    const since = Date.now() - (a.hours || 24) * 3600e3;
+    L = L.filter(x => x.at >= since && !/android$|^com\.android\.systemui|launcher|clock|deskclock|music|player|download|vpn/i.test(x.pkg || ''));
+    if (a.app) { const q = norm(a.app); L = L.filter(x => norm(x.app).includes(q) || norm(x.pkg).includes(q)); }
+    if (a.from) L = L.filter(x => score((x.from || '') + ' ' + (x.chat || ''), a.from) > 0);
+    if (a.sms) { const s = await P.smsInbox({ limit: 25 }); if (!s.error) for (const m of s.list || []) if (m.at >= since) L.push({ app: 'SMS', pkg: 'sms', from: await nameOf(m.from), num: m.from, text: m.text, at: m.at, canReply: true, sms: true }); }
+    L.sort((x, y) => y.at - x.at); MSGS = L.slice(0, a.limit || 40);
+    if (!MSGS.length) return r.listener || a.sms ? 'Shu davrda xabar topilmadi.' : needAccess("Xabarlarni o'qish");
+    return { note: (r.listener ? '' : "DIQQAT: «Xabarlarni o'qish» ruxsati yoqilmagan — ro'yxat to'liq emas, javob berib bo'lmaydi. ") + "Har birining id raqami bor — javob berish uchun reply(id, text).",
+      messages: MSGS.map((m, i) => ({ id: i, ilova: m.app, kimdan: m.from + (m.chat && m.chat !== m.from ? ' (' + m.chat + ')' : ''), vaqt: fmtT(m.at), matn: m.text, javob_mumkin: !!m.canReply })) };
+  }
+
+  /* ---------- asosiy vosita ---------- */
+  const tool = {
+    name: 'phone',
+    description: "TELEFONNI BOSHQARISH (Android). Foydalanuvchi telefonida istalgan ishni bajar. action:\n" +
+      "• torch (on: true/false) — fonar · volume (level 0–100 yoki delta ±, stream: music|ring|alarm) · media (cmd: toggle|play|pause|next|previous) · ringer (mode: normal|vibrate|silent) · brightness (level 0–100)\n" +
+      "• alarm (hour, minute, message) — budilnik · timer (seconds, message) · settings (page: wifi|bluetooth|location|display|sound|battery|data|hotspot|airplane|apps)\n" +
+      "• open_app (name) — istalgan o'rnatilgan ilovani nomi bilan ochadi · apps — ilovalar ro'yxati\n" +
+      "• contacts (query) — kontakt qidirish (ism/familiya, kirill-lotin farqsiz) · call (name yoki number) — qo'ng'iroq · sms (name yoki number, text) — SMS yuborish · call_log — oxirgi qo'ng'iroqlar\n" +
+      "• messages (app?, from?, hours?, sms: true — SMS ham) — Telegram/Instagram/WhatsApp/SMS va boshqalarda KIM NIMA YOZGANI; javobda qisqa xulosa qil · reply (id — messages dagi id, text) — xabarga ilovani ochmasdan javob yozish\n" +
+      "• share (app: telegram|whatsapp|..., text?, file: true — foydalanuvchi oxirgi biriktirgan faylni yuborish) — ilovaning «kimga yuborish» oynasini ochadi, keyin ekran amallari bilan kerakli suhbatni tanla\n" +
+      "• screen — joriy ekrandagi elementlar (raqamlangan) · tap (index yoki text) · type (text, index?) — maydonga yozish · scroll (dir: down|up) · back · home · recents · notifications_panel · quick_settings · lock · screenshot\n" +
+      "ISH TARTIBI: (1) xabarga javob kerak bo'lsa avval messages bilan topib, reply ishlat. (2) Telegramda kimgadir YANGI xabar/fayl: share(app:'telegram', text yoki file:true) → natijadagi ekranda qidiruv (🔍/Search) belgisini tap → type bilan ismni yoz → kerakli suhbatni tap → «Yuborish/Send» tugmasini tap. (3) Har bir ekran amalidan keyin qaytgan HOZIRGI EKRAN ro'yxatiga qarab keyingi qadamni tanla; element raqamlari har safar yangilanadi. (4) Kontakt bir nechta chiqsa — foydalanuvchidan qaysi biri ekanini so'ra. (5) Bank va to'lov ilovalarida hech narsa bosma. Ish tugagach natijani bir gapda ayt.",
+    inputSchema: { type: 'object', properties: {
+      action: { type: 'string', enum: ['torch', 'volume', 'media', 'ringer', 'brightness', 'alarm', 'timer', 'settings', 'open_app', 'apps', 'contacts', 'call', 'sms', 'call_log', 'messages', 'reply', 'share', 'screen', 'tap', 'type', 'scroll', 'back', 'home', 'recents', 'notifications_panel', 'quick_settings', 'lock', 'screenshot', 'status'] },
+      on: { type: 'boolean' }, level: { type: 'number' }, delta: { type: 'number' }, stream: { type: 'string' }, cmd: { type: 'string' }, mode: { type: 'string' },
+      hour: { type: 'number' }, minute: { type: 'number' }, seconds: { type: 'number' }, message: { type: 'string' }, page: { type: 'string' },
+      name: { type: 'string' }, number: { type: 'string' }, query: { type: 'string' }, text: { type: 'string' }, app: { type: 'string' }, from: { type: 'string' }, hours: { type: 'number' }, sms: { type: 'boolean' },
+      id: { type: 'number' }, index: { type: 'number' }, dir: { type: 'string' }, file: { type: 'boolean' } }, required: ['action'] },
+    execute: async a => {
+      const A = a.action;
+      switch (A) {
+        case 'status': return await P.status();
+        case 'torch': { const r = await P.torch(a.on == null ? {} : { on: !!a.on }); return r.error ? r : { ok: true, fonar: r.on ? 'yoqildi' : "o'chirildi" }; }
+        case 'volume': return await P.volume({ level: a.level, delta: a.delta, stream: a.stream || 'music' });
+        case 'media': return await P.media({ cmd: a.cmd || 'toggle' });
+        case 'ringer': return await P.ringer({ mode: a.mode || 'normal' });
+        case 'brightness': { const r = await P.brightness({ level: a.level == null ? 60 : a.level }); if (r.error === 'no_write_settings') { await P.openSetting({ which: 'write' }); return { ok: false, error: "Yorqinlikni o'zgartirish uchun ochilgan oynada JARVIS ga «Tizim sozlamalarini o'zgartirish» ruxsatini berish kerak — foydalanuvchiga ayt." }; } return r; }
+        case 'alarm': return await P.alarm({ hour: a.hour, minute: a.minute || 0, message: a.message || 'Jarvis' });
+        case 'timer': return await P.timer({ seconds: a.seconds || 60, message: a.message || 'Jarvis' });
+        case 'settings': return await P.settings({ page: a.page || 'main' });
+        case 'apps': return { apps: (await apps()).map(x => x.name).sort().join(', ') };
+        case 'open_app': { const ap = await findApp(a.name || a.app || ''); if (!ap) return { ok: false, error: `«${a.name}» nomli ilova topilmadi. apps bilan ro'yxatni ko'r.` }; const r = await P.launch({ pkg: ap.pkg }); return r.error ? r : { ok: true, ochildi: ap.name }; }
+        case 'contacts': { const m = await findContact(a.query || a.name || ''); return m.length ? { topildi: m } : { topilmadi: true, maslahat: 'Ismni boshqacha yozib ko\'r (masalan, familiya bilan yoki kirillchada).' }; }
+        case 'call': {
+          let m = a.number ? [{ name: a.name || a.number, num: a.number }] : await findContact(a.name || a.query || '');
+          if (!m.length) return { ok: false, error: `«${a.name}» kontaktlarda topilmadi` };
+          const uniq = [...new Map(m.map(c => [digits(c.num).slice(-9), c])).values()];
+          if (uniq.length > 1) return { ok: false, tanlash_kerak: uniq.map(c => c.name + ' — ' + c.num), izoh: 'Bir nechta kontakt chiqdi — foydalanuvchidan qaysi biriga qo\'ng\'iroq qilishni so\'ra.' };
+          const c = uniq[0]; if (!(await aiConfirm("QO'NG'IROQ", `${c.name} raqamiga qo'ng'iroq qilinsinmi?`, c.num))) return { ok: false, error: 'Foydalanuvchi rad etdi' };
+          const r = await P.call({ number: c.num }); return r.error ? r : { ok: true, qongiroq: c.name + ' (' + c.num + ')', izoh: r.direct ? 'Qo\'ng\'iroq boshlandi' : 'Raqam terish oynasi ochildi — yashil tugmani bosish kerak (to\'g\'ridan qo\'ng\'iroq uchun ruxsat berilmagan)' };
+        }
+        case 'sms': {
+          if (!a.text) return { ok: false, error: 'text kerak' };
+          let m = a.number ? [{ name: a.name || a.number, num: a.number }] : await findContact(a.name || '');
+          const uniq = [...new Map(m.map(c => [digits(c.num).slice(-9), c])).values()];
+          if (!uniq.length) return { ok: false, error: `«${a.name}» kontaktlarda topilmadi` };
+          if (uniq.length > 1) return { ok: false, tanlash_kerak: uniq.map(c => c.name + ' — ' + c.num) };
+          const c = uniq[0]; if (!(await aiConfirm('SMS YUBORISH', `${c.name} (${c.num}) ga SMS:`, a.text))) return { ok: false, error: 'Foydalanuvchi rad etdi' };
+          const r = await P.sms({ number: c.num, text: a.text }); return r.error ? r : { ok: true, kimga: c.name, holat: r.sent ? 'yuborildi' : 'SMS oynasi ochildi — yuborish tugmasini bosish kerak' };
+        }
+        case 'call_log': { let r = await P.callLog({ limit: 15 }); if (r.error === 'no_perm_calllog') { await P.requestPerms({ list: ['callLog'] }); return { ok: false, error: 'Qo\'ng\'iroqlar tarixini o\'qish ruxsati so\'raldi — foydalanuvchi ruxsat bergach qayta urin.' }; }
+          return r.error ? r : { calls: await Promise.all((r.list || []).map(async c => ({ kim: c.name || await nameOf(c.num), raqam: c.num, turi: c.type, vaqt: fmtT(c.at), davomiyligi_s: c.sec }))) }; }
+        case 'messages': return await messages(a);
+        case 'reply': {
+          if (!a.text) return { ok: false, error: 'text kerak' };
+          let m = a.id != null ? MSGS[+a.id] : null;
+          if (!m && a.from) { await messages({ from: a.from, hours: 72, sms: true }); m = MSGS.find(x => x.canReply) || MSGS[0]; }
+          if (!m) return { ok: false, error: 'Xabar topilmadi — avval messages chaqir' };
+          if (!(await aiConfirm('JAVOB YUBORISH', `${m.app}: ${m.from} ga javob`, a.text))) return { ok: false, error: 'Foydalanuvchi rad etdi' };
+          if (m.sms) { const num = m.num || (await findContact(m.from))[0]?.num; if (!num) return { ok: false, error: 'Raqam topilmadi' }; const r = await P.sms({ number: num, text: a.text }); return r.error ? r : { ok: true, yuborildi: m.from }; }
+          const r = await P.reply({ key: m.key, text: a.text }); return r.error ? { ok: false, error: r.error + ". Muqobil: share yoki open_app + ekran amallari bilan yuborish mumkin." } : { ok: true, yuborildi: m.app + ' · ' + m.from };
+        }
+        case 'share': {
+          const pkg = await pkgOf(a.app || 'telegram'); const o = { pkg };
+          if (a.file) { const f = window.__lastFile; if (!f) return { ok: false, error: "Yuboriladigan fayl yo'q — foydalanuvchi avval faylni 📎 orqali biriktirishi kerak." };
+            const b = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(f.blob); });
+            Object.assign(o, { b64: b, name: f.name, mime: f.blob.type || 'application/octet-stream' }); if (a.text) o.text = a.text; }
+          else o.text = a.text || '';
+          const r = await P.share(o); if (r.error) return r;
+          await new Promise(z => setTimeout(z, 1600));
+          const s = await P.screen({}); if (s.error === 'no_access') return { ok: true, izoh: "Yuborish oynasi ochildi. Ekrandagi suhbatni avtomatik tanlash uchun Maxsus imkoniyatlar ruxsati kerak — foydalanuvchi o'zi tanlashi mumkin." };
+          LAST = s; return 'Yuborish oynasi ochildi.\n\nHOZIRGI EKRAN:\n' + screenText(s);
+        }
+        case 'screen': { const s = await P.screen({}); if (s.error === 'no_access') return needAccess('Ekranni o\'qish'); LAST = s; return screenText(s); }
+        case 'tap': return await uiAct('tap', a);
+        case 'type': return await uiAct('type', { index: a.index, text: a.text || '' });
+        case 'scroll': return await uiAct(a.dir === 'up' ? 'scroll_up' : 'scroll_down', a);
+        case 'notifications_panel': return await uiAct('notifications', a);
+        case 'back': case 'home': case 'recents': case 'quick_settings': case 'lock': case 'screenshot': return await uiAct(A, a);
+        default: return { error: 'Noma\'lum amal: ' + A };
+      }
+    }
+  };
+  try {
+    if (!TOOLS.some(x => x.name === 'phone')) TOOLS.push(tool);
+    const _lt = localTools; localTools = function () { const t = _lt.apply(this, arguments); return [tool].concat(t.filter(x => x && x.name !== 'phone')); };
+    if (typeof HOT_CORE !== 'undefined') { HOT_CORE.unshift('phone'); const i = HOT_CORE.indexOf('pc'); if (i >= 0) HOT_CORE.splice(i, 1); }
+  } catch (e) { console.warn('phone tool', e); }
+
+  /* ---------- biriktirilgan oxirgi faylni eslab qolish (Telegramga yuborish uchun) ---------- */
+  try { const _af = addFiles; addFiles = async function (files) { try { const f = [...files].pop(); if (f) window.__lastFile = { name: f.name || 'fayl', blob: f }; } catch (e) {} return _af.apply(this, arguments); }; } catch (e) {}
+
+  /* ---------- tez buyruqlar: AI'siz, bir zumda ---------- */
+  const Q = "['ʻ’‘`]?";
+  const FAST = [
+    [new RegExp('(fonar|chiroq|fanar)\\w*\\s*(ni\\s*)?(yoq|yonsin|yondir)', 'i'), async () => { const r = await P.torch({ on: true }); return r.error ? 'Fonarni yoqib bo\'lmadi: ' + r.error : 'Fonar yoqildi, ser.'; }],
+    [new RegExp('(fonar|chiroq|fanar)\\w*\\s*(ni\\s*)?(o' + Q + 'chir|o' + Q + 'chsin|yo' + Q + 'q\\s*qil)', 'i'), async () => { await P.torch({ on: false }); return "Fonar o'chirildi, ser."; }],
+    [new RegExp('ovoz\\w*\\s*(ni\\s*)?(balandla|ko' + Q + 'tar|oshir|qattiq)', 'i'), async () => { const r = await P.volume({ delta: 20 }); return 'Ovoz ' + (r.level != null ? r.level + '%' : 'balandlatildi') + ', ser.'; }],
+    [new RegExp('ovoz\\w*\\s*(ni\\s*)?(pasayt|past\\s*qil|kamayt)', 'i'), async () => { const r = await P.volume({ delta: -20 }); return 'Ovoz ' + (r.level != null ? r.level + '%' : 'pasaytirildi') + ', ser.'; }],
+    [new RegExp('(musiqa|qo' + Q + 'shiq)\\w*\\s*(ni\\s*)?(to' + Q + 'xtat|pauza)', 'i'), async () => { await P.media({ cmd: 'pause' }); return 'Musiqa to\'xtatildi.'; }],
+    [new RegExp('(keyingi|boshqa)\\s*(qo' + Q + 'shiq|musiqa|trek)', 'i'), async () => { await P.media({ cmd: 'next' }); return 'Keyingisi.'; }],
+    [new RegExp('(jarvis\\w*\\s*)?(ovozing|gapir\\w*)\\s*.*(balandroq|baland\\s*gapir|qattiqroq|ko' + Q + 'tar)', 'i'), async () => { const b = Math.min(3, (window.jvBoost ? jvBoost() : 1.7) + .35); localStorage.setItem('jarvis_vboost', b.toFixed(2)); localStorage.setItem('jarvis_vmin', String(Math.min(100, parseInt(localStorage.getItem('jarvis_vmin') || '80', 10) + 10))); await P.volume({ delta: 15 }); return 'Xo\'p, ser, endi balandroq gapiraman.'; }],
+    [new RegExp('(jarvis\\w*\\s*)?(ovozing|gapir\\w*)\\s*.*(pastroq|sekinroq|ohista)', 'i'), async () => { const b = Math.max(.6, (window.jvBoost ? jvBoost() : 1.7) - .35); localStorage.setItem('jarvis_vboost', b.toFixed(2)); return 'Xo\'p, ser, ohistaroq gapiraman.'; }]
+  ];
+  try {
+    const _vc = voiceControl; voiceControl = function (t) {
+      const s = String(t || '').replace(/^\s*jarvis[,!\s]*/i, '');
+      // "ovozing" tekshiruvi umumiy "ovoz" dan oldin
+      const order = [6, 7, 0, 1, 2, 3, 4, 5];
+      for (const i of order) { const [re, fn] = FAST[i]; if (re.test(s) && s.length < 70) { try { addMsg('u', t); $('inp').value = ''; } catch (e) {} fn().then(m => { try { addMsg('j', m); } catch (e) {} say(m); }).catch(e => { try { addMsg('j', 'Xato: ' + e.message); } catch (x) {} }); return true; } }
+      return _vc.apply(this, arguments);
+    };
+  } catch (e) { console.warn('phone fast', e); }
+
+  /* ---------- 📱 Telefon boshqaruvi: ruxsatlar oynasi ---------- */
+  window.phoneSetup = async function () {
+    let w = $('phSet');
+    if (!w) {
+      w = document.createElement('div'); w.id = 'phSet';
+      w.innerHTML = `<style>
+#phSet{position:fixed;inset:0;z-index:9500;background:rgba(2,8,16,.72);backdrop-filter:blur(4px);display:flex;align-items:flex-end;justify-content:center}
+#phSet .ps{width:100%;max-width:560px;max-height:92vh;overflow:auto;background:linear-gradient(170deg,#0a2236,#04101c);border:1px solid rgba(139,233,255,.25);border-radius:20px 20px 0 0;padding:16px 16px calc(18px + env(safe-area-inset-bottom));color:#dff6ff;font-family:system-ui,sans-serif}
+#phSet h3{margin:0 0 4px;font-size:17px;letter-spacing:.5px}#phSet p.s{margin:0 0 12px;color:#8fb8cc;font-size:13px;line-height:1.4}
+#phSet .r{display:flex;align-items:center;gap:10px;padding:11px 12px;border:1px solid rgba(139,233,255,.14);border-radius:14px;margin-bottom:8px;background:rgba(255,255,255,.03)}
+#phSet .r b{display:block;font-size:14px}#phSet .r small{display:block;color:#86aabd;font-size:12px;line-height:1.35;margin-top:2px}#phSet .r .t{flex:1;min-width:0}
+#phSet .r i{font-style:normal;font-size:20px;width:26px;text-align:center}#phSet .ok{color:#46d39a;font-weight:700;font-size:13px;white-space:nowrap}
+#phSet button{background:linear-gradient(90deg,rgba(63,210,255,.32),rgba(169,139,255,.32));border:1px solid #3fd2ff;color:#fff;border-radius:10px;padding:8px 12px;font-weight:600;font-size:13px;white-space:nowrap}
+#phSet button.g{background:rgba(255,255,255,.05);border-color:rgba(139,233,255,.3)}#phSet .w{font-size:12px;color:#ffcf6a;line-height:1.4;margin:2px 0 10px;padding:8px 10px;border:1px solid rgba(255,207,106,.3);border-radius:10px;background:rgba(255,207,106,.06)}
+#phSet input[type=range]{width:100%;accent-color:#3fd2ff}#phSet .ex{font-size:12.5px;color:#a9cfe0;line-height:1.55;margin-top:6px}
+</style><div class="ps"><h3>📱 Telefon boshqaruvi</h3><p class="s">Jarvis telefoningizni ovozli buyruq bilan boshqarishi uchun quyidagi ruxsatlarni bir marta yoqing.</p><div id="phRows"></div>
+<div class="r" style="display:block"><b>🔊 Jarvis ovozi kuchi: <span id="phVb"></span></b><input type="range" id="phBoost" min="60" max="300" step="10">
+<small>Gapirganda telefon ovozi kamida <span id="phVm"></span>% gacha ko'tariladi</small><input type="range" id="phVmin" min="0" max="100" step="5"></div>
+<div class="ex"><b>Misollar:</b> «Fonarni yoq» · «Akmal Karimovga qo'ng'iroq qil» · «Telegramda kim nima yozdi?» · «Dilshodga "5 daqiqada chiqaman" deb javob yoz» · «Telegramda Anvarga shu faylni tashla» · «Ertaga 6:30 ga budilnik qo'y» · «Ovozni balandlat» · «Instagramni och»</div>
+<div style="display:flex;justify-content:flex-end;margin-top:12px"><button class="g" id="phClose">Yopish</button></div></div>`;
+      document.body.appendChild(w);
+      w.addEventListener('click', async e => {
+        if (e.target === w || e.target.id === 'phClose') { w.style.display = 'none'; return; }
+        const b = e.target.closest('[data-ps]'); if (!b) return; const k = b.dataset.ps;
+        if (k === 'acc') await P.openSetting({ which: 'accessibility' });
+        if (k === 'app') await P.openSetting({ which: 'app' });
+        if (k === 'ntf') await P.openSetting({ which: 'notifications' });
+        if (k === 'perm') { await P.requestPerms({ list: ['contacts', 'call', 'sms', 'callLog'] }); setTimeout(fill, 2500); }
+      });
+      const vb = $('phBoost'), vm = $('phVmin');
+      vb.oninput = () => { localStorage.setItem('jarvis_vboost', (vb.value / 100).toFixed(2)); $('phVb').textContent = vb.value + '%'; };
+      vb.onchange = () => { try { speak('Ovoz kuchi shu darajada, ser.', { force: true }); } catch (e) {} };
+      vm.oninput = () => { localStorage.setItem('jarvis_vmin', vm.value); $('phVm').textContent = vm.value; };
+      document.addEventListener('visibilitychange', () => { if (!document.hidden && w.style.display !== 'none') fill(); });
+    }
+    w.style.display = 'flex';
+    const vb = Math.round((window.jvBoost ? jvBoost() : 1.7) * 100), vm = parseInt(localStorage.getItem('jarvis_vmin') || '80', 10);
+    $('phBoost').value = vb; $('phVb').textContent = vb + '%'; $('phVmin').value = vm; $('phVm').textContent = vm;
+    await fill();
+    async function fill() {
+      let st = {}; try { st = await P.status(); } catch (e) {}
+      const row = (ic, t, d, on, btn) => `<div class="r"><i>${ic}</i><div class="t"><b>${t}</b><small>${d}</small></div>${on ? '<span class="ok">✓ yoqilgan</span>' : btn}</div>`;
+      $('phRows').innerHTML =
+        row('🖐', 'Ekranni boshqarish', "Tugmalarni bosish, matn yozish, Telegram va boshqa ilovalar ichida ishlash. «Maxsus imkoniyatlar» → «Yuklab olingan ilovalar» → <b>JARVIS · telefonni boshqarish</b> → yoqing.", st.accessibility, '<button data-ps="acc">Yoqish</button>') +
+        (st.accessibility ? '' : `<div class="w">⚠ Android 13+ da «Cheklangan sozlama» deb kulrang bo'lib tursa: <b>Ilova ma'lumotlari</b> → yuqoridagi ⋮ → <b>«Cheklangan sozlamalarga ruxsat berish»</b>, so'ng qaytadan yoqing. <button class="g" data-ps="app" style="margin-left:6px;padding:4px 9px">Ilova ma'lumotlari</button></div>`) +
+        row('💬', "Xabarlarni o'qish", 'Telegram, Instagram, WhatsApp, SMS — kim nima yozgani va ilovani ochmasdan javob berish. Ro\'yxatdan <b>JARVIS · xabarlar</b> ni yoqing.', st.notifications, '<button data-ps="ntf">Yoqish</button>') +
+        row('👥', "Kontaktlar, qo'ng'iroq, SMS", "Ism bo'yicha qo'ng'iroq qilish, SMS yuborish va o'qish, qo'ng'iroqlar tarixi.", st.contacts && st.call && st.sms, '<button data-ps="perm">Ruxsat berish</button>');
+    }
+  };
+  // ilova ochilganda: hali sozlanmagan bo'lsa, bir marta eslatamiz
+  setTimeout(async () => { try { if (localStorage.getItem('jarvis_phone_intro')) return; const st = await P.status(); if (!st.accessibility || !st.notifications) { localStorage.setItem('jarvis_phone_intro', '1'); addMsg('j', "📱 **Yangi imkoniyat: telefonni boshqarish.** Endi «Fonarni yoq», «Akmalga qo'ng'iroq qil», «Telegramda kim nima yozdi?», «Dilshodga javob yoz» deyishingiz mumkin. Buning uchun bir marta ruxsatlarni yoqing — **Ilovalar → 📱 Telefon boshqaruvi**."); } } catch (e) {} }, 6000);
+})();

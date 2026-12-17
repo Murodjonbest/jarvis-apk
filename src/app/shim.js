@@ -20,14 +20,14 @@
     const id=Math.random().toString(36).slice(2);let onAbort=null;
     if(opts.signal){if(opts.signal.aborted)throw Object.assign(new Error('aborted'),{name:'AbortError'});onAbort=()=>N.abort(id);opts.signal.addEventListener('abort',onAbort,{once:true})}
     try{
-      for(let step=0;step<20;step++){
+      for(let step=0;step<26;step++){
         if(opts.signal&&opts.signal.aborted)throw Object.assign(new Error('aborted'),{name:'AbortError'});
         if(opts.tools&&opts.tools.__dyn&&step>0)mkTools(); // TurboMCP: find_tools yangi vositalarni faollashtirgan bo'lishi mumkin
         if(opts.onText&&step===0)opts.onText({text:'…',delta:''});
         // oqim: so'zlar kelishi bilan ko'rsatiladi (Claude'dagidek)
         let stepText='';const onDelta=opts.onText?(d=>{if(d==null){stepText='';return}stepText+=d;
           const vis=stepText.replace(/<think>[\s\S]*?(<\/think>|$)/g,'').replace(/^\s+/,'');if(vis)try{opts.onText({text:vis,delta:d,partial:true})}catch(e){}}):null;
-        const args={id,messages:msgs,tools:step<11?tools:[],tier:opts.modelTier,vision};
+        const args={id,messages:msgs,tools:step<18?tools:[],tier:opts.modelTier,vision};
         if(onDelta){if(window.JARVIS_MOBILE)args.onDelta=onDelta;else if(N.onDelta){if(!window.__jdl){window.__jdl={};N.onDelta(x=>{const f=window.__jdl[x.id];if(f)f(x.d)})}window.__jdl[id]=onDelta;args.stream=true}}
         let r;try{r=await N.chat(args)}finally{if(window.__jdl)delete window.__jdl[id]}
         if(opts.signal&&opts.signal.aborted)throw Object.assign(new Error('aborted'),{name:'AbortError'});
@@ -315,14 +315,21 @@
   const st=(s,reason)=>T.L.forEach(f=>{try{f({state:s,reason})}catch(e){}});
   function pcmToBuffer(b64,rate){const bin=atob(b64);const n=bin.length/2|0;T.ctx=T.ctx||new AudioContext();const buf=T.ctx.createBuffer(1,n,rate);const ch=buf.getChannelData(0);
     for(let i=0;i<n;i++){let v=bin.charCodeAt(2*i)|(bin.charCodeAt(2*i+1)<<8);if(v>=32768)v-=65536;ch[i]=v/32768}return buf}
-  function play(buf){return new Promise(res=>{const s=T.ctx.createBufferSource();s.buffer=buf;s.playbackRate.value=T.rate;s.connect(T.ctx.destination);s.onended=res;T.src=s;s.start()})}
+  // ovoz kuchi: gain (standart 1.7×) + kompressor — baland, lekin yorilmaydi
+  window.jvBoost=()=>{try{return Math.max(.5,Math.min(3,parseFloat(localStorage.getItem('jarvis_vboost')||'1.7')))}catch(e){return 1.7}};
+  window.jvOut=ctx=>{if(ctx.__jvOut){ctx.__jvOut.g.gain.value=window.jvBoost();return ctx.__jvOut.g}const g=ctx.createGain();g.gain.value=window.jvBoost();const c=ctx.createDynamicsCompressor();
+    c.threshold.value=-16;c.knee.value=12;c.ratio.value=5;c.attack.value=.003;c.release.value=.2;g.connect(c);c.connect(ctx.destination);ctx.__jvOut={g,c};return g};
+  // telefonda: Jarvis gapira boshlaganda media ovozi past bo'lsa ko'taradi (standart 80%)
+  window.jvLoud=async()=>{try{if(!window.JARVIS_MOBILE||Date.now()-(window.__jvl||0)<4000)return;window.__jvl=Date.now();const P=window.capacitorExports&&capacitorExports.registerPlugin?(window.__phoneP||(window.__phoneP=capacitorExports.registerPlugin('Phone'))):null;if(!P)return;
+    const want=parseInt(localStorage.getItem('jarvis_vmin')||'80',10);if(!(want>0))return;const r=await P.volume({});if(r&&r.level!=null&&r.level<want)await P.volume({level:want,quiet:true})}catch(e){}};
+  function play(buf){return new Promise(res=>{const s=T.ctx.createBufferSource();s.buffer=buf;s.playbackRate.value=T.rate;s.connect(window.jvOut(T.ctx));s.onended=res;T.src=s;s.start()})}
   function winSpeak(text){return new Promise(res=>{if(!('speechSynthesis' in window))return res();const u=new SpeechSynthesisUtterance(text);
     const vs=speechSynthesis.getVoices();u.voice=vs.find(v=>/^uz/i.test(v.lang))||vs.find(v=>/^(kk|tr)/i.test(v.lang))||vs.find(v=>/^ru/i.test(v.lang))||null;u.rate=T.rate;u.onend=u.onerror=res;speechSynthesis.speak(u);setTimeout(res,Math.min(120000,text.length*95/T.rate+3000))})}
   // birinchi bo'lak qisqa (1 gap) — ovoz darhol boshlanadi; qolganlari u gapirib turganda tayyorlanadi
   function parts(text){const out=[];let cur='';(text.match(/[^.!?…]+[.!?…]*\s*/g)||[text]).forEach(p=>{const lim=out.length?450:150;if((cur+p).length>lim&&cur){out.push(cur);cur=''}cur+=p});if(cur.trim())out.push(cur);return out}
   const tts={async speak(arg,o){const lines=typeof arg==='string'?[{text:arg,...(o||{})}]:arg;const text=lines.map(l=>l.text).join(' ').trim();if(!text)return;
       if(lines[0].rate)T.rate=lines[0].rate;const voice=VMAP[lines[0].voice]||lines[0].voice||'Charon';
-      T.stopped=false;st('speaking');
+      T.stopped=false;st('speaking');window.jvLoud();
       const ev=(()=>{try{return localStorage.getItem('jarvis_edgeVoice')||'madina'}catch(e){return 'madina'}})();
       if(N.voiceSay&&ev!=='off'){try{const r=await N.voiceSay({text,voice:ev,rate:T.rate});if(r&&(r.ok||r.stopped||T.stopped)){st('idle',T.stopped?'viewer_stopped':'completed');return}if(r&&r.error&&!T.edgeWarned){T.edgeWarned=1;console.warn('Edge ovozi:',r.error)}}catch(e){}}
       if(T.stopped){st('idle','viewer_stopped');return}
@@ -528,7 +535,7 @@
   function stopPlay(){L.srcs.forEach(s=>{try{s.stop()}catch(e){}});L.srcs=[];L.next=0}
   function play(b64data){const bin=atob(b64data);const n=bin.length/2|0;const buf=L.pctx.createBuffer(1,n,24000);const ch=buf.getChannelData(0);
     for(let i=0;i<n;i++){let v=bin.charCodeAt(2*i)|(bin.charCodeAt(2*i+1)<<8);if(v>=32768)v-=65536;ch[i]=v/32768}
-    const s=L.pctx.createBufferSource();s.buffer=buf;s.connect(L.pctx.destination);const t=Math.max(L.pctx.currentTime+0.03,L.next);s.start(t);L.next=t+buf.duration;L.srcs.push(s);
+    const s=L.pctx.createBufferSource();s.buffer=buf;s.connect(window.jvOut?window.jvOut(L.pctx):L.pctx.destination);const t=Math.max(L.pctx.currentTime+0.03,L.next);s.start(t);L.next=t+buf.duration;L.srcs.push(s);
     setMode('speaking');s.onended=()=>{L.srcs=L.srcs.filter(x=>x!==s);if(!L.srcs.length&&L.on)setMode('listening')}}
   async function start(){
     if(L.on)return stop();

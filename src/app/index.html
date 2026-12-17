@@ -612,7 +612,7 @@ function chunks(s,max=220){const parts=s.match(/[^.!?…]+[.!?…]*\s*/g)||[s];c
     if(p.length>max){p.split(/(?<=[,;:])\s+/).forEach(q=>{if((cur+q).length>max&&cur){out.push(cur.trim());cur=''}cur+=q+' '})}else cur+=p}
   if(cur.trim())out.push(cur.trim());return out.filter(x=>/[\p{L}\d]/u.test(x))}
 async function speak(text,o){
-  if((!S.voice&&!(o&&o.force))||!text)return;let s=speechPrep(clean(text));
+  if((!S.voice&&!(o&&o.force))||!text)return;try{window.jvLoud&&window.jvLoud()}catch(e){}let s=speechPrep(clean(text));
   try{
     if(!useBrowser()&&tts){setMode('speaking');
       const ln=VS.ttsLang||'uz';
@@ -745,7 +745,7 @@ function allTools(q){const cat=toolCatalog(),HOT=window.JARVIS_DESKTOP?18:14,use
 
 /* ===== OBYEKTIV TEKSHIRUV: faktik javob orqa fonda ikkinchi marta tekshiriladi ===== */
 const FACTQ=/(qachon|necha|qancha|\bkim\b|qayer|qaysi|narx|kurs|foiz|statist|qonun|qaror|modda|formula|tarix|aholi|masofa|balandlik|zichlik|og['ʻ’`]?irlik|hisob|hajm|maydon|summa)/i;
-function factWorthy(q,a){try{if(localStorage.getItem('jarvis_fact')==='0')return false}catch(e){}a=String(a||'');if(a.length<60||/^(Xatolik|Kechirasiz|Ser, AI)/.test(a))return false;return FACTQ.test(q)||((a.match(/\d+[.,]?\d*/g)||[]).length>=3)}
+function factWorthy(q,a){try{if(localStorage.getItem('jarvis_fact')==='0')return false}catch(e){}if(/qo['ʻ’`]?ng['ʻ’`]?iroq|sms|xabar|javob yoz|telegram|instagram|whatsapp|fonar|budilnik|taymer|ovoz|\+998/i.test(q+' '+String(a||'').slice(0,200)))return false;a=String(a||'');if(a.length<60||/^(Xatolik|Kechirasiz|Ser, AI)/.test(a))return false;return FACTQ.test(q)||((a.match(/\d+[.,]?\d*/g)||[]).length>=3)}
 async function factCheck(q,a,d,LE){try{if(!sample)return;
   const r=await sample([{role:'user',content:`Sen OBYEKTIV TEKSHIRUVCHISAN: faqat faktlar, raqamlar, sanalar, nomlar, hisob-kitob va normativ hujjat raqamlarini tekshirasan.\n\nSAVOL: ${String(q).slice(0,1500)}\n\nJAVOB: ${String(a).slice(0,3500)}\n\nQoidalar: aniq faktik yoki hisob xatosi bo'lmasa — faqat "OK" deb yoz. Aniq xato bo'lsa — "TUZATISH:" bilan boshlab, 1–2 gapda nimasi noto'g'ri va to'g'risi qanday ekanini o'zbek lotinida yoz. Ishonching komil bo'lmasa yoki bu fikr/maslahat bo'lsa — "OK". Uslub va to'liqlikka e'tiroz bildirma.`}],{tools:[],cache:false,modelTier:'default',fixedTier:true});
   const t=String(r&&r.text||'').trim();if(LE.dead)return;
@@ -780,7 +780,7 @@ async function ask(text,opt){
       const now=new Date();
       const VO=!!(opt&&opt.voice)&&!imgs.length&&!extra;
       // tez yo'l: oddiy ovozli savol (amal kerak emas) — vositalarsiz, eng tez model bilan (≈0,5–1 s)
-      const NEEDT=/eslat|qo['ʻ‘’`]?y|och|top|yubor|qidir|kompyuter|fayl|papka|xat|gmail|pochta|kalendar|uchrashuv|drive|telegram|sms|qo['ʻ‘’`]?ng['ʻ‘’`]?iroq|ob[- ]?havo|havo|yangilik|narx|kurs|dollar|valyuta|hisobla|rasm|video|youtube|musiqa|yoz|saqla|esla|qayd|hujjat|loyiha|xarita|manzil|yo['ʻ‘’`]?l|ekran|ilova|dastur|o['ʻ‘’`]?qi|tarjima|internet|sayt|link|havola|bugun.*(reja|ish)|jadval|word|excel|pdf/i.test(text||'');
+      const NEEDT=/fonar|chiroq|kontakt|budilnik|taymer|instagram|whatsapp|xabar|yozgan|javob yoz|ovoz|musiqa|qo['ʻ‘’`]?shiq|wifi|bluetooth|yorqin|ekran|tashla|ilova|raqam|eslat|qo['ʻ‘’`]?y|och|top|yubor|qidir|kompyuter|fayl|papka|xat|gmail|pochta|kalendar|uchrashuv|drive|telegram|sms|qo['ʻ‘’`]?ng['ʻ‘’`]?iroq|ob[- ]?havo|havo|yangilik|narx|kurs|dollar|valyuta|hisobla|rasm|video|youtube|musiqa|yoz|saqla|esla|qayd|hujjat|loyiha|xarita|manzil|yo['ʻ‘’`]?l|ekran|ilova|dastur|o['ʻ‘’`]?qi|tarjima|internet|sayt|link|havola|bugun.*(reja|ish)|jadval|word|excel|pdf/i.test(text||'');
       const FAST=(VO&&!NEEDT)||!!(opt&&opt.fast);
       const msgs=hist.map((m,i)=>i===0?{role:'user',content:sysPrompt()+`\n\n[Hozir: ${fmtDate(now)}, ${pad(now.getHours())}:${pad(now.getMinutes())}]`+(VO?`\n\n[OVOZLI SAVOL: javob ovoz bilan o'qiladi — darhol, og'zaki, 1–3 qisqa gap bilan javob ber; ro'yxat, jadval, markdown, havola yozma (foydalanuvchi batafsil so'ramasa). Doim hurmat bilan, iliq va madaniyatli gapir (\"ser\", \"albatta\", \"marhamat\" kabi), sof va ravon o'zbek tilida; keraksiz kirish so'zlarsiz, to'g'ridan-to'g'ri mazmun. Biror amal bajarsang — natijasini bir gapda ayt.]`:'')+`\n\n---\nFoydalanuvchi: `+m.content}:m);
       // oqim: matn kelishi bilan ko'rsatiladi; ovoz birinchi gap tayyor bo'lishi bilan boshlanadi
