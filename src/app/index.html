@@ -732,8 +732,11 @@ async function ask(text,opt){
       const hist=S.history.slice(-14);if(hist[0].role!=='user')hist.shift();
       const now=new Date();
       const VO=!!(opt&&opt.voice)&&!imgs.length&&!extra;
+      // tez yo'l: oddiy ovozli savol (amal kerak emas) — vositalarsiz, eng tez model bilan (≈0,5–1 s)
+      const NEEDT=/eslat|qo['ʻ‘’`]?y|och|top|yubor|qidir|kompyuter|fayl|papka|xat|gmail|pochta|kalendar|uchrashuv|drive|telegram|sms|qo['ʻ‘’`]?ng['ʻ‘’`]?iroq|ob[- ]?havo|havo|yangilik|narx|kurs|dollar|valyuta|hisobla|rasm|video|youtube|musiqa|yoz|saqla|esla|qayd|hujjat|loyiha|xarita|manzil|yo['ʻ‘’`]?l|ekran|ilova|dastur|o['ʻ‘’`]?qi|tarjima|internet|sayt|link|havola|bugun.*(reja|ish)|jadval|word|excel|pdf/i.test(text||'');
+      const FAST=VO&&!NEEDT;
       const msgs=hist.map((m,i)=>i===0?{role:'user',content:sysPrompt()+`\n\n[Hozir: ${fmtDate(now)}, ${pad(now.getHours())}:${pad(now.getMinutes())}]`+(VO?`\n\n[OVOZLI SAVOL: javob ovoz bilan o'qiladi — darhol, og'zaki, 1–3 qisqa gap bilan javob ber; ro'yxat, jadval, markdown, havola yozma (foydalanuvchi batafsil so'ramasa). Doim hurmat bilan, iliq va madaniyatli gapir (\"ser\", \"albatta\", \"marhamat\" kabi), sof va ravon o'zbek tilida; keraksiz kirish so'zlarsiz, to'g'ridan-to'g'ri mazmun. Biror amal bajarsang — natijasini bir gapda ayt.]`:'')+`\n\n---\nFoydalanuvchi: `+m.content}:m);
-      const r=await sample(msgs,{tools:allTools(),cache:false,signal:myCtl.signal,modelTier:VO?'voice':'default',...(imgs.length?{images:imgs}:{}),onText:({text})=>{answer=text;setBody(d,text)}});
+      const r=await sample(msgs,{tools:FAST?[]:allTools(),cache:false,signal:myCtl.signal,modelTier:VO?'voice':'default',...(imgs.length?{images:imgs}:{}),onText:({text})=>{answer=text;setBody(d,text)}});
       if(extra){const h=S.history.findLast(m=>m.role==='user');if(h)h.content=text+' [biriktirilgan: '+shownAtt.map(x=>x.name).join(', ')+']'}
       answer=r.text||answer;
       S.history.push({role:'assistant',content:answer||'(javob yo\'q)'});noteExchange();

@@ -60,6 +60,31 @@
       try{r.acceptWaveformFloat(pcm,16000);r.retrieveFinalResult()}catch(e){fin(null)}setTimeout(()=>fin(null),3000)})}
   setTimeout(()=>{if(voskOn())voskLoad()},6000);
   /* ---- dictation: mic → speech segments → Groq Whisper ---- */
+  // Telefonda: Android'ning o'zidagi nutqni tanish (Google, uz-UZ) — gapirayotganda so'zlar darhol chiqadi,
+  // yozib olib internetga yuborish yo'q. Mavjud bo'lmasa — yozib olib Gemini/Groq'ga yuborish (makeDictation).
+  function makeSmartDictation(){
+    const CE=window.capacitorExports||{};let SP=null;try{if(CE.Capacitor&&CE.Capacitor.isNativePlatform&&CE.Capacitor.isNativePlatform()&&CE.registerPlugin)SP=CE.registerPlugin('Speech')}catch(e){}
+    const rec=makeDictation();if(!SP)return rec;
+    const L={partial:[],final:[],state:[]};const emit=(k,v)=>L[k].forEach(f=>{try{f(v)}catch(e){}});
+    let mode=null,on=false,want=false,lastFinal=0,restartT=0;const lang=()=>{try{return(JSON.parse(localStorage.getItem('jn_cfg')||'{}').sttLang||'uz')==='ru'?'ru-RU':'uz-UZ'}catch(e){return'uz-UZ'}};
+    rec.onPartial(v=>{if(mode==='rec')emit('partial',v)});rec.onFinal(v=>{if(mode==='rec')emit('final',v)});rec.onState(v=>{if(mode==='rec')emit('state',v)});
+    let hooked=false;function hook(){if(hooked)return;hooked=true;
+      SP.addListener('partial',e=>{if(mode==='nat'&&e&&e.text)emit('partial',{text:e.text})});
+      SP.addListener('final',e=>{if(mode==='nat'&&e&&e.text){lastFinal=Date.now();emit('final',{text:e.text})}});
+      SP.addListener('state',e=>{if(mode!=='nat'||!e)return;if(e.state==='idle'){
+        const wake=(typeof W!=='undefined'&&W&&W.on);
+        if(want&&wake){clearTimeout(restartT);restartT=setTimeout(()=>{if(want)SP.start({lang:lang(),silenceMs:700}).catch(()=>{})},150);return}
+        want=false;on=false;try{N.wakeBusy&&N.wakeBusy(false)}catch(er){}emit('state',{state:'idle',reason:e.reason||'done'})}})}
+    let natOk=null;async function canNat(){if(natOk!==null)return natOk;try{const a=await SP.available();natOk=!!(a&&a.available)}catch(e){natOk=false}return natOk}
+    const api={
+      async start(){if(on)return;
+        if(await canNat()){hook();mode='nat';want=true;on=true;
+          try{await SP.start({lang:lang(),silenceMs:800});try{N.wakeBusy&&N.wakeBusy(true)}catch(e){}emit('state',{state:'listening'});emit('partial',{text:''});return}
+          catch(e){on=false;want=false;if(/not_granted/.test(String(e&&e.message||e))){natOk=null;try{await navigator.mediaDevices.getUserMedia({audio:true}).then(s=>s.getTracks().forEach(t=>t.stop()))}catch(er){throw err('not_granted','Mikrofonga ruxsat yo\'q')}return api.start()}natOk=false}}
+        mode='rec';on=true;try{await rec.start()}catch(e){on=false;throw e}},
+      async stop(){if(!on)return;want=false;if(mode==='nat'){try{await SP.stop()}catch(e){}setTimeout(()=>{if(on){on=false;try{SP.cancel()}catch(e){}emit('state',{state:'idle',reason:'stopped'})}},2500);return}on=false;await rec.stop()},
+      onPartial(f){L.partial.push(f)},onFinal(f){L.final.push(f)},onState(f){L.state.push(f)}};
+    return api}
   function makeDictation(){
     // Mikrofon PCM'ini to'g'ridan-to'g'ri olamiz: gapdan 0,6 s oldingi ovoz ham saqlanadi (birinchi so'z kesilmaydi),
     // gap ichidagi pauzalar (1,4 s gacha) gapni bo'lmaydi, past ovoz kuchaytiriladi, 16 kHz WAV yuboriladi.
@@ -121,7 +146,7 @@
   const NS={sample,dictation:null,tts:null,db,user,mcp:mcpShim,permissions:null};
   let dict=null;
   window.claude={use:async name=>{
-    if(name==='dictation'){if(!navigator.mediaDevices||!window.MediaRecorder)return null;dict=dict||makeDictation();return dict}
+    if(name==='dictation'){if(!navigator.mediaDevices||!window.MediaRecorder)return null;dict=dict||makeSmartDictation();return dict}
     return NS[name]===undefined?null:NS[name]}};
 
   /* ---- model settings window ---- */
