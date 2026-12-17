@@ -710,10 +710,56 @@ Qoidalar:
 - Faqat haqiqatan ilojsiz bo'lsa (masalan, jismoniy ish), qisqa aytib, eng yaqin muqobilini o'zing bajarib ber.
 - Oddiy suhbatda tabiiy, jonli, ravon gapir — xuddi odam gapirgandek: qisqa gaplar, ro'yxat va belgilarsiz, "xo'p", "albatta", "tushunarli" kabi so'zlar bilan. Ro'yxat/jadval faqat foydalanuvchi hujjat yoki batafsil ma'lumot so'raganda.`;
 
+/* ===== VAZIFA DAFTARI (Task Ledger): har so'rov versiyalangan yozuv; bekor qilish, almashtirish, yetkazildi tasdig'i ===== */
+const LCANCEL=/^(bekor\s*qil|to['ʻ’`]?xta|kerak\s*emas|bas\b|yetarli|stop\b|jim\b)/i;
+const LCORR=/^(yo['ʻ’`]?q[,.\s]|aslida|o['ʻ’`]?rniga|to['ʻ’`]?g['ʻ’`]?rirog['ʻ’`]?i|tuzataman|boshqacha|unday\s+emas|emas[,.\s]|xato[,.\s]|adashdim)/i;
+S.ledger=(()=>{try{return JSON.parse(localStorage.getItem('jarvis_ledger')||'[]').map(e=>e.st==='bajarilmoqda'?Object.assign(e,{st:'uzildi'}):e)}catch(e){return[]}})();
+function ledSave(){try{localStorage.setItem('jarvis_ledger',JSON.stringify(S.ledger.slice(-80).map(({ctl,msg,...e})=>e)))}catch(e){}}
+function ledActive(){return S.ledger.filter(e=>e.st==='bajarilmoqda'&&e.ctl)}
+const LST={bajarilmoqda:'⏳ bajarilmoqda',tayyor:'✓ tayyor',aytilmoqda:'🔊 aytilmoqda',eshitildi:"✓✓ to'liq eshitildi",yetkazildi:'✓ yetkazildi',qisman:'◐ qisman eshitildi',almashtirildi:'↺ almashtirildi',bekor:'⊘ bekor qilindi',xato:'⚠ xato',uzildi:'· uzildi'};
+function ledChip(e){if(!e||!e.msg)return;let c=e.msg.querySelector(':scope>.led');if(!c){c=document.createElement('div');c.className='led';e.msg.appendChild(c)}c.textContent=(e.v>1?'v'+e.v+' · ':'')+(LST[e.st]||e.st)+(e.chk?' · '+e.chk:'');c.dataset.st=e.st}
+function ledNew(text,sup,ctl,msg){const e={id:Date.now().toString(36)+Math.random().toString(36).slice(2,5),v:sup?sup.v+1:1,text:String(text).slice(0,300),st:'bajarilmoqda',at:Date.now(),ctl,msg,tok:S.spTok||0};e.rid=sup?sup.rid:e.id;S.ledger.push(e);if(S.ledger.length>120)S.ledger.splice(0,S.ledger.length-120);ledChip(e);ledSave();return e}
+function ledSt(e,st){if(!e)return;e.st=st;if(st==='almashtirildi'||st==='bekor')e.dead=true;ledChip(e);ledSave()}
+function ledKill(e,st,by){if(by)e.by=by.id;ledSt(e,st);try{e.ctl&&e.ctl.abort()}catch(x){}}
+function ledReport(){const L=S.ledger.slice(-15).reverse();if(!L.length)return'Vazifa daftari hozircha bo\'sh, ser.';const t=d=>{const x=new Date(d);return pad(x.getHours())+':'+pad(x.getMinutes())};
+  return '**📒 Vazifa daftari** (oxirgi '+L.length+' ta)\n\n'+L.map(e=>`- ${t(e.at)} · ${e.v>1?'v'+e.v+' · ':''}${LST[e.st]||e.st}${e.chk?' · '+e.chk:''} — ${e.text.slice(0,90)}`).join('\n')}
+try{document.head.insertAdjacentHTML('beforeend','<style>.msg>.led{font:600 10.5px/1.2 system-ui,sans-serif;letter-spacing:.3px;color:#6f9fb5;margin-top:4px;opacity:.85}.msg>.led[data-st="eshitildi"],.msg>.led[data-st="yetkazildi"]{color:#46d39a}.msg>.led[data-st="almashtirildi"],.msg>.led[data-st="bekor"]{color:#e0a04a}.msg>.led[data-st="xato"]{color:#ff6b6b}.msg>.factfix{margin-top:8px;padding:8px 10px;border-radius:10px;border:1px solid rgba(255,190,80,.45);background:rgba(255,190,80,.08);font-size:.93em}</style>')}catch(e){}
+
+/* ===== TurboMCP: model doim ~15 ta "issiq" vositani ko'radi, qolganlari find_tools bilan talab bo'yicha yuklanadi ===== */
+const HOT_CORE=['get_datetime','calculate','reminders','notes','open_link','web','home_pc','pc','remember_fact','recall','documents','my_tools'];
+function toolUse(){try{return JSON.parse(localStorage.getItem('jarvis_tool_use')||'{}')}catch(e){return{}}}
+window.noteToolUse=n=>{if(n==='find_tools')return;const u=toolUse();u[n]=(u[n]||0)+1;try{localStorage.setItem('jarvis_tool_use',JSON.stringify(u))}catch(e){}};
+const twords=q=>String(q||'').toLowerCase().replace(/[ʻ’‘`]/g,"'").split(/[^a-z0-9'а-яёўқғҳ]+/i).filter(w=>w.length>2).map(w=>w.slice(0,5));
+function toolScore(t,ws){const hay=(t.name.replace(/_/g,' ')+' '+String(t.description||'')).toLowerCase().replace(/[ʻ’‘`]/g,"'");let s=0;for(const w of ws){if(hay.includes(w))s++;if(t.name.includes(w))s+=2}return s}
+function toolCatalog(){const seen=new Set();return localTools().concat(connectorTools()).filter(t=>t&&t.name&&!seen.has(t.name)&&seen.add(t.name))}
+function allTools(q){const cat=toolCatalog(),HOT=window.JARVIS_DESKTOP?18:14,use=toolUse(),ws=twords(q);const pick=new Map();const add=t=>{if(t&&!pick.has(t.name))pick.set(t.name,t)};
+  if(ws.length)cat.map(t=>[t,toolScore(t,ws)]).filter(x=>x[1]>=2).sort((a,b)=>b[1]-a[1]).slice(0,4).forEach(x=>add(x[0]));
+  HOT_CORE.forEach(n=>{if(pick.size<HOT)add(cat.find(t=>t.name===n))});
+  cat.slice().sort((a,b)=>(use[b.name]||0)-(use[a.name]||0)).forEach(t=>{if(pick.size<HOT&&(use[t.name]||0)>0)add(t)});
+  const act=[...pick.values()];const rest=()=>cat.filter(t=>!act.some(x=>x.name===t.name));
+  if(rest().length)act.push({name:'find_tools',description:`Yashirin qo'shimcha vositalarni qidirib faollashtiradi. Hozir yashirin: ${rest().map(t=>t.name).join(', ')}. Kerakli imkoniyat ro'yxatingda bo'lmasa — avval shu vositani query bilan chaqir, keyin topilgan vositani ishlat.`,
+    inputSchema:{type:'object',properties:{query:{type:'string',description:"nima qilmoqchisan (o'zbekcha) yoki vosita nomi"}},required:['query']},
+    execute:({query})=>{const w2=twords(query),R=rest();let f=R.filter(t=>String(query||'').toLowerCase().includes(t.name));f=f.concat(R.map(t=>[t,toolScore(t,w2)]).filter(x=>x[1]>0&&!f.includes(x[0])).sort((a,b)=>b[1]-a[1]).slice(0,5).map(x=>x[0])).slice(0,5);
+      f.forEach(t=>act.push(t));return f.length?'Faollashtirildi: '+f.map(t=>t.name+' — '+String(t.description||'').slice(0,180)).join(' | ')+'. Endi ularni chaqirishing mumkin.':'Mos vosita topilmadi. Mavjud: '+R.map(t=>t.name).join(', ')}});
+  act.__dyn=true;act.__all=toolCatalog;return act}
+
+/* ===== OBYEKTIV TEKSHIRUV: faktik javob orqa fonda ikkinchi marta tekshiriladi ===== */
+const FACTQ=/(qachon|necha|qancha|\bkim\b|qayer|qaysi|narx|kurs|foiz|statist|qonun|qaror|modda|formula|tarix|aholi|masofa|balandlik|zichlik|og['ʻ’`]?irlik|hisob|hajm|maydon|summa)/i;
+function factWorthy(q,a){try{if(localStorage.getItem('jarvis_fact')==='0')return false}catch(e){}a=String(a||'');if(a.length<60||/^(Xatolik|Kechirasiz|Ser, AI)/.test(a))return false;return FACTQ.test(q)||((a.match(/\d+[.,]?\d*/g)||[]).length>=3)}
+async function factCheck(q,a,d,LE){try{if(!sample)return;
+  const r=await sample([{role:'user',content:`Sen OBYEKTIV TEKSHIRUVCHISAN: faqat faktlar, raqamlar, sanalar, nomlar, hisob-kitob va normativ hujjat raqamlarini tekshirasan.\n\nSAVOL: ${String(q).slice(0,1500)}\n\nJAVOB: ${String(a).slice(0,3500)}\n\nQoidalar: aniq faktik yoki hisob xatosi bo'lmasa — faqat "OK" deb yoz. Aniq xato bo'lsa — "TUZATISH:" bilan boshlab, 1–2 gapda nimasi noto'g'ri va to'g'risi qanday ekanini o'zbek lotinida yoz. Ishonching komil bo'lmasa yoki bu fikr/maslahat bo'lsa — "OK". Uslub va to'liqlikka e'tiroz bildirma.`}],{tools:[],cache:false,modelTier:'default',fixedTier:true});
+  const t=String(r&&r.text||'').trim();if(LE.dead)return;
+  if(/^\**TUZATISH/i.test(t)){LE.chk='⚠ tuzatish';const n=document.createElement('div');n.className='factfix';n.innerHTML=md('🔎 **Obyektiv tekshiruv:** '+t.replace(/^\**TUZATISH:?\**\s*/i,''));d.appendChild(n);$('log').scrollTop=1e9;try{showToast('🔎 Javobga tuzatish qo\'shildi')}catch(e){}}
+  else LE.chk='🔎 tekshirildi';ledChip(LE);ledSave()}catch(e){console.warn('factCheck',e)}}
+
 async function ask(text,opt){
   text=String(text||'').trim();if(!text&&!ATT.items.length)return;const typed=!!(opt&&opt.typed);
   let imgs=(opt&&opt.images)||[],extra='',shownAtt=[];
   if(ATT.items.length){const t=takeAttachments(text);imgs=imgs.concat(t.imgs);extra=t.extra;shownAtt=t.shown;text=t.text}
+  if(/^\/daftar|vazifa daftari/i.test(text)){addMsg('u',text);$('inp').value='';addMsg('j',ledReport());return}
+  const LP=ledActive();
+  if(!shownAtt.length&&!imgs.length&&LCANCEL.test(text)&&text.length<40&&LP.length){addMsg('u',text);$('inp').value='';LP.forEach(e=>ledKill(e,'bekor'));stopSpeak();addMsg('j',"Xo'p, ser, bekor qilindi.");speak("Xo'p, ser, bekor qilindi.");return}
+  const sup=LP.length&&((opt&&opt.voice)||LCORR.test(text))?LP[LP.length-1]:null;
   if(!shownAtt.length&&!imgs.length&&/^\/chuqur\s+/i.test(text)){addMsg('u',text);$('inp').value='';deepRun(text.replace(/^\/chuqur\s+/i,''));return}
   if(!shownAtt.length&&!imgs.length&&/^\/yarat\s+/i.test(text)){addMsg('u',text);$('inp').value='';const w=openBuilder(text.replace(/^\/yarat\s+/i,''));setTimeout(()=>{const b=w&&w.body&&w.body.querySelector('[data-go]');if(b)b.click()},300);return}
   if(!shownAtt.length&&!imgs.length){if(voiceControl(text))return;if(text.startsWith('/')&&runCommand(text))return;
@@ -725,6 +771,7 @@ async function ask(text,opt){
   S.jobs=(S.jobs||0)+1;S.busy=true;$('stop').style.display='';setMode('thinking');
   const myCtl=new AbortController();CTLS.add(myCtl);
   const d=addMsg('j','…');S.curMsg=d;pendingLinks=[];
+  const LE=ledNew(text,sup,myCtl,d);if(sup){ledKill(sup,'almashtirildi',LE);act('↺ oldingi so\'rov yangisi bilan almashtirildi','w')}
   let answer='',spP=null,spokenTxt='';
   try{
     if(sample){
@@ -742,7 +789,8 @@ async function ask(text,opt){
       const onText=({text,partial})=>{answer=text;if(!partial){setBody(d,text);return}if(!rq)rq=requestAnimationFrame?requestAnimationFrame(paint):setTimeout(paint,40);
         if(wantVoice&&!spoken&&!spP){const mm=/[.!?…](\s)|\n/g;let x,cut=0;while((x=mm.exec(text))){if(x.index>=30){cut=x.index+1;break}}
           if(cut){spoken=cut;spokenTxt=text.slice(0,cut);const tok=S.spTok;setMode('speaking');spP=speak(text.slice(0,cut)).then(()=>tok)}}};
-      const r=await sample(msgs,{tools:FAST?[]:allTools(),cache:false,signal:myCtl.signal,modelTier:VO?'voice':'default',...(imgs.length?{images:imgs}:{}),onText});
+      const r=await sample(msgs,{tools:FAST?[]:allTools(text),ledger:LE,cache:false,signal:myCtl.signal,modelTier:VO?'voice':'default',...(imgs.length?{images:imgs}:{}),onText});
+      if(LE.dead){setBody(d,(answer||'…')+"\n\n_↺ yangi so'rov bilan almashtirildi — bu javob bekor._");return}
       if(extra){const h=S.history.findLast(m=>m.role==='user');if(h)h.content=text+' [biriktirilgan: '+shownAtt.map(x=>x.name).join(', ')+']'}
       answer=r.text||answer;
       S.history.push({role:'assistant',content:answer||'(javob yo\'q)'});noteExchange();
@@ -752,18 +800,22 @@ async function ask(text,opt){
     }
     setBody(d,answer||'Kechirasiz ser, javob topilmadi.');
     pendingLinks.forEach(([u,l])=>addLink(d,u,l));
+    ledSt(LE,'tayyor');const vo=S.voice&&(!typed||S.speakTyped!==false)&&!!answer;if(vo)ledSt(LE,'aytilmoqda');
     if(spP){const tok=await spP;const a=String(answer||'');
       const tail=a.startsWith(spokenTxt)?a.slice(spokenTxt.length).trim():a;if(tail&&tok===S.spTok)await speak(tail);if(S.mode==='speaking')setMode('idle')}
     else{setMode('idle');if(!typed||S.speakTyped!==false)await speak(answer)}
+    if(!LE.dead)ledSt(LE,vo?(S.spTok===LE.tok?'eshitildi':'qisman'):'yetkazildi');
+    if(sample&&!LE.dead&&factWorthy(text,answer))factCheck(text,answer,d,LE);
   }catch(e){
-    if(e&&e.name==='AbortError'||e?.code==='aborted'){setBody(d,(answer||'')+' _(to\'xtatildi)_')}
+    if(e&&e.name==='AbortError'||e?.code==='aborted'){setBody(d,(answer||'')+(LE.st==='almashtirildi'?" _(↺ yangi so'rov bilan almashtirildi)_":LE.st==='bekor'?' _(⊘ bekor qilindi)_':' _(to\'xtatildi)_'));if(!LE.dead)ledSt(LE,'bekor')}
     else if(e?.code==='not_granted'){sample=null;setStat('Ai','ruxsat yo\'q',false);answer=localBrain(text);setBody(d,answer);speak(answer)}
     else if(e?.code==='offline'){answer=localBrain(text);setBody(d,'📴 **Oflayn rejim** — '+answer);speak(answer)}
     else if(e?.code==='rate_limited'){setBody(d,'Ser, juda ko\'p so\'rov bo\'ldi — bir daqiqadan so\'ng qayta urinib ko\'ring.')}
     else setBody(d,'Xatolik: '+(e?.message||e));
-    if(S.history.length&&S.history[S.history.length-1].role==='user')S.history.pop();
+    if(!LE.dead&&LE.st!=='bekor'&&S.history.length&&S.history[S.history.length-1].role==='user')S.history.pop();
+    if(LE.st==='bajarilmoqda')ledSt(LE,'xato');
     setMode('idle');
-  }finally{CTLS.delete(myCtl);S.jobs--;S.busy=S.jobs>0;if(!S.busy){$('stop').style.display='none';if(S.mode==='thinking')setMode('idle')}}
+  }finally{LE.ctl=null;if(LE.st==='bajarilmoqda')ledSt(LE,'tayyor');CTLS.delete(myCtl);S.jobs--;S.busy=S.jobs>0;if(!S.busy){$('stop').style.display='none';if(S.mode==='thinking')setMode('idle')}}
 }
 
 /* offline commands when AI is unavailable */
@@ -844,7 +896,7 @@ function localTools(){
       const r=await NV.pcRemote(i);if(r&&r.file&&r.file.link){try{NV.open?NV.open(r.file.link):window.open(r.file.link,'_blank')}catch(e){}}
       return JSON.stringify(r).slice(0,6000)}};
   return[by('get_datetime'),homePc,by('calculate'),notes,rem,web,by('remember_fact'),by('google_status'),by('open_app'),by('second_brain'),by('recall'),by('routines'),by('run_code'),by('make_document'),by('documents'),by('read_aloud'),by('customize_jarvis'),by('create_app'),by('deep_task'),by('house_project'),by('measures'),by('presenter'),(()=>{const t=by('my_tools');return t&&Object.assign({},t,{description:t.description+(myTools().map(x=>x.name+(x.params?'('+x.params+')':'')+' — '+x.text).join('; ')||'hali yo\'q')})})(),by('pc'),by('web')].filter(Boolean)}
-function allTools(){let t=localTools().concat(connectorTools());if(!window.JARVIS_DESKTOP){const drop=['google_status','recall','routines','second_brain','remember_fact','measures','presenter'];while(t.length>16&&drop.length){const d=drop.shift();t=t.filter(x=>x.name!==d)}}return t.slice(0,window.JARVIS_DESKTOP?40:16)}
+/* allTools — yuqorida (TurboMCP) */
 /* ===== ISHONCH REJIMI: AI amallarini tasdiqsiz bajarish (foydalanuvchi o'zi yoqadi) ===== */
 const DANGER=/format-volume|\bformat\s+[a-z]:|diskpart|bcdedit|cipher\s+\/w|vssadmin\s+delete|reg(\.exe)?\s+delete\s+hklm|\b(Remove-Item|rm|del|erase|rmdir|rd|ri)\b[^\n]*?\s['"]?[a-z]:\\?(\*|\\\*)?['"]?(\s|$|;)|\\windows(\\|\b)|\\program files|Stop-Computer|Restart-Computer|shutdown(\.exe)?\s+[\/-][srp]|Clear-Disk|Initialize-Disk|Remove-Partition/i;
 function trustMode(){try{return localStorage.getItem('jarvis_trust')||'ask'}catch(e){return'ask'}}

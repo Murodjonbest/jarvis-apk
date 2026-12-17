@@ -84,8 +84,8 @@
     const lastUser = [...messages].reverse().find(x => x.role === 'user');
     const q = String(lastUser && (typeof lastUser.content === 'string' ? lastUser.content : JSON.stringify(lastUser.content)) || '').toLowerCase();
     const words = q.split(/[^a-z0-9'ʻ‘ʼ]+/i).filter(w => w.length > 2).map(w => w.slice(0, 5));
-    const CORE = /calculate|search|remember|memory|reminder|eslatma|weather|time|open_|home_pc/i;
-    const scored = tools.map(t => { const f = t.function || {}; const hay = (f.name + ' ' + (f.description || '')).toLowerCase(); let s = CORE.test(f.name) ? 2 : 0; for (const w of words) if (hay.includes(w)) s++; return { t, s }; });
+    const CORE = /calculate|search|remember|memory|reminder|eslatma|weather|time|open_|home_pc|find_tools/i;
+    const scored = tools.map(t => { const f = t.function || {}; const hay = (f.name + ' ' + (f.description || '')).toLowerCase(); let s = f.name === 'find_tools' ? 99 : CORE.test(f.name) ? 2 : 0; for (const w of words) if (hay.includes(w)) s++; return { t, s }; });
     const keep = scored.sort((a, b) => b.s - a.s).slice(0, 12).map(x => x.t);
     const slim = s => { if (Array.isArray(s)) return s.map(slim); if (!s || typeof s !== 'object') return s; const o = {}; for (const k in s) { if (k === 'description') continue; o[k] = slim(s[k]); } return o; };
     return keep.map(t => ({ type: 'function', function: { name: t.function.name, description: String(t.function.description || '').slice(0, 140), parameters: slim(t.function.parameters) } }));

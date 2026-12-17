@@ -14,14 +14,15 @@
     const scrub=s=>{if(Array.isArray(s))return s.map(scrub);if(!s||typeof s!=='object')return s;const o={};for(const k in s){if(['additionalProperties','$schema','default','examples','format','minLength','maxLength','pattern','minimum','maximum','minItems','maxItems'].includes(k))continue;o[k]=scrub(s[k])}
       if(o.type==='array'&&!o.items)o.items={type:'string'};if(o.type==='object'&&o.properties&&!Object.keys(o.properties).length){delete o.properties;delete o.required}
       if(o.type==='object'&&!o.properties&&o!==null){/* bo'sh obyekt */}return o};
-    const tools=(opts.tools||[]).map(t=>{const sc=scrub(t.inputSchema&&t.inputSchema.type?t.inputSchema:{type:'object'});const fn={name:t.name,description:String(t.description||'').slice(0,1024)};
+    let tools,byName;const mkTools=()=>{tools=(opts.tools||[]).map(t=>{const sc=scrub(t.inputSchema&&t.inputSchema.type?t.inputSchema:{type:'object'});const fn={name:t.name,description:String(t.description||'').slice(0,1024)};
       if(sc.properties)fn.parameters=sc;else fn.parameters={type:'object',properties:{_:{type:'string',description:'ishlatilmaydi'}}};return{type:'function',function:fn}});
-    const byName=Object.fromEntries((opts.tools||[]).map(t=>[t.name,t]));
+    byName=Object.fromEntries((opts.tools||[]).map(t=>[t.name,t]))};mkTools();
     const id=Math.random().toString(36).slice(2);let onAbort=null;
     if(opts.signal){if(opts.signal.aborted)throw Object.assign(new Error('aborted'),{name:'AbortError'});onAbort=()=>N.abort(id);opts.signal.addEventListener('abort',onAbort,{once:true})}
     try{
       for(let step=0;step<20;step++){
         if(opts.signal&&opts.signal.aborted)throw Object.assign(new Error('aborted'),{name:'AbortError'});
+        if(opts.tools&&opts.tools.__dyn&&step>0)mkTools(); // TurboMCP: find_tools yangi vositalarni faollashtirgan bo'lishi mumkin
         if(opts.onText&&step===0)opts.onText({text:'…',delta:''});
         // oqim: so'zlar kelishi bilan ko'rsatiladi (Claude'dagidek)
         let stepText='';const onDelta=opts.onText?(d=>{if(d==null){stepText='';return}stepText+=d;
@@ -37,9 +38,11 @@
         if(m.tool_calls&&m.tool_calls.length&&tools.length){
           msgs.push({role:'assistant',content:m.content||'',tool_calls:m.tool_calls});
           for(const tc of m.tool_calls){let out;
-            try{const t=byName[tc.function.name];if(!t)throw new Error('Bunday vosita yo\'q: '+tc.function.name);
+            try{if(opts.ledger&&opts.ledger.dead){out='BEKOR: bu vazifa yangi so\'rov bilan almashtirilgan yoki bekor qilingan — amal bajarilmadi.';msgs.push({role:'tool',tool_call_id:tc.id,content:out});continue}
+              let t=byName[tc.function.name];if(!t&&opts.tools&&opts.tools.__all){t=opts.tools.__all().find(x=>x.name===tc.function.name);if(t){opts.tools.push(t);mkTools()}}
+              if(!t)throw new Error('Bunday vosita yo\'q: '+tc.function.name+(opts.tools&&opts.tools.__dyn?' — avval find_tools bilan qidir':''));
               let args={};try{args=tc.function.arguments?JSON.parse(tc.function.arguments):{}}catch(e){throw new Error('argumentlar to\'g\'ri JSON emas — vositani qayta, to\'g\'ri JSON bilan chaqir')}
-              const v=await t.execute(args);out=typeof v==='string'?v:JSON.stringify(v===undefined?{ok:true}:v)}
+              const v=await t.execute(args);out=typeof v==='string'?v:JSON.stringify(v===undefined?{ok:true}:v);try{window.noteToolUse&&window.noteToolUse(t.name)}catch(e){}}
             catch(e){out='XATO: '+(e&&e.message||e);try{(window.__jerr=window.__jerr||[]).push({t:Date.now(),tool:tc.function.name,msg:String(e&&e.message||e).slice(0,200)});if(window.__jerr.length>50)window.__jerr.shift()}catch(er){}}
             msgs.push({role:'tool',tool_call_id:tc.id,content:String(out).slice(0,12000)})}
           continue}
