@@ -87,7 +87,7 @@ function addFlow(M,pts,col,o={}){if(pts.length<2)return;const curve=new THREE.Ca
   M.flows.push({L,n,pts:ptsO,off,jit,speed:o.speed||.12,mod:o.mod||null,closed:!!o.closed,name:o.name||''})}
 let _dot=null;function dotTex(){if(_dot)return _dot;_dot=canvasTex(64,64,(g,w,h)=>{const r=g.createRadialGradient(32,32,0,32,32,32);r.addColorStop(0,'rgba(255,255,255,1)');r.addColorStop(.35,'rgba(255,255,255,.8)');r.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=r;g.fillRect(0,0,w,h)});_dot.colorSpace=THREE.NoColorSpace;return _dot}
 function tickFlows(dt){const M=X.M;const hid=M.parts.filter(P=>P.hidden&&!P.defHidden).length;const show=X.proc&&X.ex<.03&&hid<=M.parts.length/3;M.flows.forEach(f=>{f.pts.visible=show;if(!show)return;const sp=f.speed*(f.mod?f.mod(X.t):1);const a=f.pts.geometry.attributes.position,N=f.L.length-1;
-  for(let i=0;i<f.n;i++){f.off[i]=(f.off[i]+sp*dt)%1;const u=f.off[i]*N,k=Math.floor(u),fr=u-k,p0=f.L[k],p1=f.L[Math.min(N,k+1)];
+  const d=Number.isFinite(sp*dt)?sp*dt:0;for(let i=0;i<f.n;i++){let o=((f.off[i]+d)%1+1)%1;if(!Number.isFinite(o))o=0;f.off[i]=o;const u=o*N,k=Math.min(N,Math.max(0,Math.floor(u))),fr=u-k,p0=f.L[k],p1=f.L[Math.min(N,k+1)];if(!p0||!p1)continue;
     a.array[i*3]=p0.x+(p1.x-p0.x)*fr+f.jit[i*3];a.array[i*3+1]=p0.y+(p1.y-p0.y)*fr+f.jit[i*3+1];a.array[i*3+2]=p0.z+(p1.z-p0.z)*fr+f.jit[i*3+2]}a.needsUpdate=true})}
 
 /* ============ MODEL 1: HAQIQIY YURAK ============ */
@@ -300,7 +300,169 @@ async function mFile(file){const ext=(file.name.split('.').pop()||'').toLowerCas
     addPart(M,{k:'f'+i,n:nm||`Qism ${i+1}`,col,obj:g,info:`Fayldan yuklangan qism (${file.name}).`})});
   M.defaults={style:'real',cut:'yoq',proc:false};M.note=`Fayl: ${file.name} · ${meshes.length} ta to'r (mesh)`;return M}
 
-const MODELS=[['yurak','🫀','Yurak',mHeart],['trafo','⚡','Transformator',mTrafo],['yer','🌍',"Yer qatlamlari",mEarth],['hujayra','🦠','Hujayra',mCell],['yol','🛣',"Yo'l to'shamasi",mRoad],['fayl','📂',"O'z faylim",null]];
+
+/* ============ TANA QATLAMLARI (foydalanuvchi infografikalari asosida) ============ */
+const TX={};
+function txc(key,w,h,draw,rep){return TX[key]||(TX[key]=canvasTex(w,h,draw,rep))}
+function speck(g,w,h,cols,n,r0,r1,R){for(let i=0;i<n;i++){g.fillStyle=cols[Math.floor(R()*cols.length)];g.beginPath();g.arc(R()*w,R()*h,r0+R()*(r1-r0),0,Math.PI*2);g.fill()}}
+const BT={
+ skin:()=>txc('skin',256,256,(g,w,h)=>{const R=rnd(2);g.fillStyle='#d9a184';g.fillRect(0,0,w,h);speck(g,w,h,['rgba(160,95,70,.25)','rgba(240,190,160,.3)','rgba(190,120,95,.2)'],2600,.5,1.6,R)},[3,3]),
+ fat:()=>txc('fat',256,256,(g,w,h)=>{const R=rnd(3);g.fillStyle='#e0a43a';g.fillRect(0,0,w,h);for(let i=0;i<190;i++){const x=R()*w,y=R()*h,r=5+R()*9;const gr=g.createRadialGradient(x-r*.3,y-r*.3,1,x,y,r);gr.addColorStop(0,'#ffe08a');gr.addColorStop(.7,'#f0b84a');gr.addColorStop(1,'#b97a1c');g.fillStyle=gr;g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.fill()}},[3,3]),
+ muscle:()=>txc('muscle',256,256,(g,w,h)=>{const R=rnd(4);g.fillStyle='#a3242a';g.fillRect(0,0,w,h);for(let x=0;x<w;x+=2){g.fillStyle=`rgba(${200+R()*55|0},${60+R()*40|0},${60+R()*30|0},${.25+R()*.35})`;g.fillRect(x,0,1+R()*1.5,h)}for(let i=0;i<40;i++){g.fillStyle='rgba(255,230,230,.22)';g.fillRect(R()*w,0,1,h)}},[2,1]),
+ tendon:()=>txc('tendon',256,256,(g,w,h)=>{const R=rnd(5);g.fillStyle='#e9e1cf';g.fillRect(0,0,w,h);for(let x=0;x<w;x+=2){g.fillStyle=`rgba(${190+R()*50|0},${180+R()*50|0},${160+R()*40|0},.5)`;g.fillRect(x,0,1,h)}},[2,1]),
+ bone:()=>txc('bone',256,256,(g,w,h)=>{const R=rnd(6);g.fillStyle='#e8dcc0';g.fillRect(0,0,w,h);speck(g,w,h,['rgba(170,150,110,.35)','rgba(250,245,230,.5)'],900,.6,2,R)},[2,2]),
+ spongy:()=>txc('spongy',256,256,(g,w,h)=>{const R=rnd(7);g.fillStyle='#e6d6b4';g.fillRect(0,0,w,h);for(let i=0;i<420;i++){g.fillStyle=`rgba(${90+R()*50|0},${60+R()*30|0},${40+R()*20|0},.75)`;g.beginPath();g.ellipse(R()*w,R()*h,1.5+R()*5,1.2+R()*4,R()*3,0,Math.PI*2);g.fill()}},[2,2]),
+ dura:()=>txc('dura',256,256,(g,w,h)=>{const R=rnd(8);g.fillStyle='#e7e3ee';g.fillRect(0,0,w,h);g.strokeStyle='rgba(90,110,200,.45)';g.lineWidth=1.2;for(let i=0;i<14;i++){g.beginPath();let x=R()*w,y=R()*h;g.moveTo(x,y);for(let k=0;k<8;k++){x+=(R()-.5)*50;y+=(R()-.5)*50;g.lineTo(x,y)}g.stroke()}},[1,1]),
+ vess:()=>txc('vess',256,256,(g,w,h)=>{const R=rnd(9);g.fillStyle='#e8a0a8';g.fillRect(0,0,w,h);for(let i=0;i<26;i++){g.strokeStyle=R()<.5?'rgba(200,30,40,.75)':'rgba(60,70,200,.6)';g.lineWidth=.6+R()*1.8;g.beginPath();let x=R()*w,y=R()*h;g.moveTo(x,y);for(let k=0;k<7;k++){x+=(R()-.5)*60;y+=(R()-.5)*60;g.lineTo(x,y)}g.stroke()}},[1,1]),
+ cells:(key,base,line)=>txc('cells'+key,256,256,(g,w,h)=>{const R=rnd(key.length*7);g.fillStyle=base;g.fillRect(0,0,w,h);g.strokeStyle=line;g.lineWidth=1;for(let y=0;y<h;y+=10)for(let x=0;x<w;x+=12){g.beginPath();g.ellipse(x+(y/10%2)*6+R()*2,y+R()*2,5.5,4.5,0,0,Math.PI*2);g.stroke()}},[3,3]),
+ brain:()=>txc('brain',512,256,(g,w,h)=>{const R=rnd(12);g.fillStyle='#e8a9a0';g.fillRect(0,0,w,h);g.lineCap='round';for(let i=0;i<260;i++){g.strokeStyle=`rgba(${150+R()*30|0},${70+R()*20|0},${70+R()*20|0},.55)`;g.lineWidth=1.5+R()*2.2;g.beginPath();let x=R()*w,y=R()*h,a=R()*6.28;g.moveTo(x,y);for(let k=0;k<6;k++){a+=(R()-.5)*1.8;x+=Math.cos(a)*9;y+=Math.sin(a)*9;g.lineTo(x,y)}g.stroke()}},[1,1]),
+ iris:()=>txc('iris',512,512,(g,w,h)=>{const R=rnd(13);const c=w/2;const gr=g.createRadialGradient(c,c,40,c,c,250);gr.addColorStop(0,'#3a2a12');gr.addColorStop(.3,'#7a5420');gr.addColorStop(.55,'#3f7f8f');gr.addColorStop(.85,'#2a5f7a');gr.addColorStop(1,'#122a3a');g.fillStyle=gr;g.fillRect(0,0,w,h);for(let i=0;i<900;i++){const a=R()*6.28,r0=50+R()*40,r1=150+R()*100;g.strokeStyle=`rgba(${R()<.5?'230,200,120':'20,40,50'},${.15+R()*.3})`;g.lineWidth=.8+R()*1.4;g.beginPath();g.moveTo(c+Math.cos(a)*r0,c+Math.sin(a)*r0);g.lineTo(c+Math.cos(a+(R()-.5)*.08)*r1,c+Math.sin(a+(R()-.5)*.08)*r1);g.stroke()}g.fillStyle='#050505';g.beginPath();g.arc(c,c,58,0,Math.PI*2);g.fill()}),
+ sclera:()=>txc('sclera',512,256,(g,w,h)=>{const R=rnd(14);g.fillStyle='#f3eee6';g.fillRect(0,0,w,h);g.strokeStyle='rgba(200,40,40,.5)';for(let i=0;i<30;i++){g.lineWidth=.4+R();g.beginPath();let x=R()*w,y=R()*h;g.moveTo(x,y);for(let k=0;k<6;k++){x+=(R()-.5)*40;y+=(R()-.5)*40;g.lineTo(x,y)}g.stroke()}}),
+ retina:()=>txc('retina',512,256,(g,w,h)=>{const R=rnd(15);g.fillStyle='#e0702e';g.fillRect(0,0,w,h);g.strokeStyle='rgba(150,20,20,.8)';for(let i=0;i<10;i++){g.lineWidth=2.5;let x=w*.5,y=h*.5,a=i/10*6.28;g.beginPath();g.moveTo(x,y);for(let k=0;k<12;k++){a+=(R()-.5)*.5;x+=Math.cos(a)*14;y+=Math.sin(a)*14;g.lineTo(x,y)}g.stroke()}}),
+ choroid:()=>txc('choroid',256,256,(g,w,h)=>{const R=rnd(16);g.fillStyle='#5a0f14';g.fillRect(0,0,w,h);g.strokeStyle='rgba(200,40,50,.6)';for(let i=0;i<120;i++){g.lineWidth=.5+R()*1.2;g.beginPath();let x=R()*w,y=R()*h;g.moveTo(x,y);for(let k=0;k<5;k++){x+=(R()-.5)*20;y+=(R()-.5)*20;g.lineTo(x,y)}g.stroke()}},[2,2])};
+const glass=(col,op=.35)=>new THREE.MeshPhysicalMaterial({color:col,roughness:.05,metalness:0,transmission:.6,thickness:.3,transparent:true,opacity:op,clearcoat:1,clearcoatRoughness:.05,ior:1.38,side:THREE.DoubleSide});
+// egilgan plastinka (gumbazsimon qatlam)
+function slab(w,d,h,curv,mat,seg=40){const g=new THREE.BoxGeometry(w,h,d,seg,1,Math.round(seg*d/w));const p=g.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i);p.setY(i,p.getY(i)-curv*(x*x+z*z*.7))}g.computeVertexNormals();return new THREE.Mesh(g,mat)}
+function tubes(n,len,rad,cols,seed,spread=.25,o={}){const R=rnd(seed),g=new THREE.Group();for(let i=0;i<n;i++){const pts=[];const ox=(R()-.5)*spread,oz=(R()-.5)*spread*(o.flat||1);for(let k=0;k<=8;k++){const t=k/8;pts.push(V3(ox+Math.sin(t*6+i)*.03*(o.wig||1),-len/2+t*len,oz+Math.cos(t*5+i)*.03*(o.wig||1)))}g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),24,rad*(.6+R()*.8),6),std(cols[i%cols.length],{roughness:.4})))}return g}
+// qatlamlar to'plami: har biri ustma-ust gumbaz plastinka, sochilganda vertikal ajraladi
+function stackModel(key,title,L,o={}){const M=newModel(key,title);M.exK=1;const n=L.length,gap=o.gap||.2,W=o.w||2,D=o.d||1.4,curv=o.curv==null?.12:o.curv;
+  const tot=L.reduce((s,l)=>s+l[3],0);let cum=0;
+  L.forEach((l,i)=>{const [k,n0,mat,th,info,extra]=l;const y=tot/2-cum-th/2;cum+=th;const g=new THREE.Group();
+    if(typeof extra==='function'){extra(g,y,W,D,curv)}else{const m=slab(W*(1-i*.012),D*(1-i*.012),th,curv,mat);m.position.y=y;g.add(m)}
+    addPart(M,{k,n:n0,col:(mat&&mat.color)?mat.color.getHex():0xcccccc,obj:g,dir:V3(0,(n/2-i)*gap*(o.sp||1.2),0),info})});
+  M.exFit=.85;M.defaults={style:'real',cut:'yoq',proc:true,ex:o.ex==null?1:o.ex};M.note=o.note||'';return M}
+function mHead(){const sk=std(0xffffff,{map:BT.skin(),roughness:.7}),fat=std(0xffffff,{map:BT.fat(),roughness:.6}),mus=std(0xffffff,{map:BT.muscle(),roughness:.55}),apo=std(0xe8c7c2,{map:BT.tendon(),roughness:.5}),bone=std(0xffffff,{map:BT.spongy(),roughness:.8}),dura=std(0xffffff,{map:BT.dura(),roughness:.4}),ara=std(0xc9b6e6,{transparent:true,opacity:.75,roughness:.3}),pia=std(0xffffff,{map:BT.vess(),roughness:.4});
+  const hair=(g,y,W,D,c)=>{const base=slab(W*.98,D*.98,.04,c,std(0x3a2414,{roughness:.9}));base.position.y=y;g.add(base);const R=rnd(31);const geo=new THREE.CylinderGeometry(.006,.003,.22,4);const inst=new THREE.InstancedMesh(geo,std(0x4a2c17,{roughness:.8}),900);const d=new THREE.Object3D();for(let i=0;i<900;i++){const x=(R()-.5)*W*.95,z=(R()-.5)*D*.95;d.position.set(x,y+.1-c*(x*x+z*z*.7),z);d.rotation.set((R()-.5)*.6,0,(R()-.5)*.6);d.updateMatrix();inst.setMatrixAt(i,d.matrix)}g.add(inst)};
+  const brain=(g,y)=>{const m=new THREE.Mesh(new THREE.SphereGeometry(.85,96,64),std(0xffffff,{map:BT.brain(),bumpMap:BT.brain(),bumpScale:.04,roughness:.55}));m.scale.set(1.15,.62,.8);m.position.y=y-.25;g.add(m);const f=new THREE.Mesh(new THREE.BoxGeometry(.015,.5,1.2),std(0xb06a66));f.position.y=y-.05;g.add(f)};
+  return stackModel('bosh',"Bosh qatlamlari · sochdan miyagacha",[
+   ['soch',"Soch",null,.06,"Bosh terisidagi soch follikulalaridan o'sadi; boshni issiq-sovuqdan va quyosh nuridan himoya qiladi.",hair],
+   ['teri',"Bosh terisi (teri)",sk,.07,"Eng ustki himoya qatlami: epidermis va derma, soch follikulalari, ter va yog' bezlari."],
+   ['yog',"Teri osti to'qimasi (yog' va yog' to'qimalari)",fat,.09,"Yog' to'qimasi, qon tomirlari va nervlar shu qatlamda; zarbani yumshatadi va issiqlikni saqlaydi."],
+   ['apo',"Mushak pardasi (qalin tolali qatlam — aponevroz)",apo,.05,"Peshona va ensa mushaklarini bog'lovchi pishiq tolali parda."],
+   ['mushak',"Bosh terisi mushaklari (terini harakatlantiradi)",mus,.06,"Peshona va ensa mushaklari — qoshni ko'tarish, peshonani tirishtirish uchun."],
+   ['suyak',"Bosh suyagi (kalla qopqog'i)",bone,.16,"Miya qutisi: ikki qattiq plastinka orasida g'ovak (diploe) suyak. Miyani zarbadan himoya qiladi."],
+   ['dura',"Qattiq parda (dura mater — himoya qatlami)",dura,.04,"Miya pardalarining eng tashqi, qalin va pishiq qatlami."],
+   ['ara',"O'rgimchaksimon parda (o'rta qatlam)",ara,.04,"Nozik to'rsimon parda; ostida miya-orqa miya suyuqligi aylanadi."],
+   ['pia',"Yumshoq parda (miyaga yopishgan yupqa qatlam)",pia,.03,"Miya yuzasiga yopishib turadigan, qon tomirlarga boy eng ichki parda."],
+   ['miya',"Miya (boshqaruv markazi)",std(0xe8a9a0),.5,"Fikrlash, his-tuyg'u, harakat va barcha a'zolarni boshqaradi. Taxminan 86 mlrd neyron.",brain]],{gap:.22,curv:.14,note:"Manba: foydalanuvchi infografikasi (arabcha matnli)."})}
+function mNail(){const nail=std(0xf3dcd2,{roughness:.15,metalness:0,transparent:true,opacity:.92}),bed=std(0xe07f86,{map:BT.cells('bed','#e98f95','rgba(150,40,50,.4)'),roughness:.6});
+  const vs=(g,y)=>{const t=tubes(18,1.8,.02,[0xc8202c,0x2d45c8],41,1.2);t.rotation.z=Math.PI/2;t.position.y=y;g.add(t)},nv=(g,y)=>{const t=tubes(12,1.8,.013,[0xf2c230,0xe0a020],42,1.1);t.rotation.z=Math.PI/2;t.position.y=y;g.add(t)};
+  const phal=(g,y)=>{const m=new THREE.Mesh(new THREE.CylinderGeometry(.28,.34,1.6,48),std(0xffffff,{map:BT.spongy(),roughness:.8}));m.rotation.z=Math.PI/2;m.position.y=y;g.add(m)};
+  const pulp=(g,y)=>{const m=new THREE.Mesh(new THREE.SphereGeometry(.7,64,32),std(0xffffff,{map:BT.fat(),roughness:.6}));m.scale.set(1.3,.4,.8);m.position.y=y-.05;g.add(m)};
+  return stackModel('tirnoq',"Barmoq tirnog'i qatlamlari",[
+   ['plast',"Tirnoq plastinkasi",nail,.05,"Ko'rinib turgan qattiq qism — keratindan iborat."],
+   ['tosh',"Tirnoq to'shagi",bed,.05,"Plastinka ostidagi teri; qon tomirlariga boy, shuning uchun tirnoq pushti ko'rinadi."],
+   ['matriks',"Tirnoq matriksi",std(0xe58c8c,{map:BT.cells('mx','#ec9a98','rgba(160,60,60,.4)')}),.05,"Tirnoq o'sadigan joy — yangi hujayralar shu yerda hosil bo'ladi."],
+   ['lunula',"Lunula (oyproq)",std(0xf4e6df,{roughness:.3}),.04,"Tirnoq tubidagi oq yarim oy — matriksning ko'rinadigan qismi."],
+   ['epon',"Eponixiy (kutikula)",std(0xd9b08a,{roughness:.5}),.04,"Tirnoq tubini qoplab, ichkariga mikrob kirishidan himoya qiladi."],
+   ['perion',"Perionixiy",std(0xe7a77d,{map:BT.cells('pe','#eca981','rgba(160,90,50,.35)')}),.05,"Tirnoq yon chetlarini o'rab turgan teri."],
+   ['epid',"Epidermis",std(0xe9a38f,{map:BT.cells('ep','#efae98','rgba(170,90,70,.35)')}),.05,"Terining ustki qatlami."],
+   ['derma',"Derma",std(0xc9576a,{map:BT.cells('de','#cf6175','rgba(120,20,40,.4)')}),.07,"Terining asosiy qatlami: tolalar, tomirlar, nerv uchlari."],
+   ['tomir',"Qon tomirlari",std(0xc8202c),.06,"Arteriya (qizil) va vena (ko'k) tarmog'i — barmoqni oziqlantiradi.",vs],
+   ['nerv',"Sezuvchi nervlar",std(0xf2c230),.05,"Barmoq uchi tanadagi eng sezgir joylardan biri — teginishni, harorat va og'riqni sezadi.",nv],
+   ['falanga',"Distal falanga (uchki suyak)",std(0xe6d6b4),.5,"Barmoqning eng uchki suyagi; tirnoqqa tayanch beradi.",phal],
+   ['pulpa',"Barmoq yumshoq to'qimasi (pulpa)",std(0xe0a43a),.3,"Yog' va biriktiruvchi to'qima — bosimni yumshatadi.",pulp]],{gap:.18,curv:.18,w:1.8,d:1.1})}
+function mLung(){const pl=(c,o={})=>std(c,Object.assign({roughness:.5},o));const tex=(k,b,l)=>BT.cells(k,b,l);
+  const ribs=(g,y,W,D,c)=>{for(let i=-3;i<=3;i++){const m=new THREE.Mesh(new THREE.BoxGeometry(.14,.1,D*.95),std(0xffffff,{map:BT.bone()}));m.position.set(i*.28,y-c*(i*.28)**2,0);g.add(m)}const b=slab(W*.9,D*.9,.03,c,pl(0xd8a070));b.position.y=y-.05;g.add(b)};
+  const bron=(g,y)=>{const mat=std(0xe8d6b0,{map:BT.tendon(),roughness:.5});const br=(p,dir,len,r,dep)=>{const e=p.clone().addScaledVector(dir,len);g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.LineCurve3(p,e),4,r,8),mat));if(dep<4)for(const s of[-1,1]){const d2=dir.clone().applyAxisAngle(V3(0,0,1),s*.55).applyAxisAngle(V3(0,1,0),s*.6);br(e,d2,len*.72,r*.7,dep+1)}};br(V3(0,y+.45,0),V3(0,-1,0),.35,.07,0)};
+  const alv=(g,y)=>{const R=rnd(51);const geo=new THREE.SphereGeometry(.07,12,8);const inst=new THREE.InstancedMesh(geo,std(0xc8566a,{roughness:.45}),520);const d=new THREE.Object3D();for(let i=0;i<520;i++){const x=(R()-.5)*1.8,z=(R()-.5)*1.2;d.position.set(x,y+(R()-.5)*.18-.12*(x*x),z);d.scale.setScalar(.7+R()*.6);d.updateMatrix();inst.setMatrixAt(i,d.matrix)}g.add(inst)};
+  const pv=(g,y)=>{const a=tubes(14,1.8,.03,[0xc8202c,0x2d45c8,0xd63040,0x3050d0],52,1.4,{wig:3});a.rotation.z=Math.PI/2;a.position.y=y;g.add(a)};
+  return stackModel('opka',"O'pka · qatlamma-qatlam",[
+   ['plevra',"Plevra",pl(0xb47a62,{map:tex('pl','#b98068','rgba(90,40,30,.35)')}),.05,"O'pkani o'rab turgan silliq parda."],
+   ['subpl',"Plevra osti to'qimasi",pl(0xd0a060,{map:tex('sp','#d4a468','rgba(120,80,30,.3)')}),.05,"Plevra ostidagi yumshoq biriktiruvchi to'qima."],
+   ['fassiya',"Fassiya",pl(0xa58c78,{map:BT.tendon()}),.04,"Tolali biriktiruvchi to'qima qatlami."],
+   ['qovurga',"Qovurg'a qafasi bilan chegara",pl(0xd8a070),.12,"Qovurg'alar — o'pkani himoya qiluvchi suyak karkas.",ribs],
+   ['tqm',"Tashqi qovurg'alararo mushak",std(0xffffff,{map:BT.muscle()}),.06,"Nafas olishda qovurg'alarni ko'taradi."],
+   ['iqm',"Ichki qovurg'alararo mushak",std(0xc9a0a0,{map:BT.muscle()}),.06,"Majburiy nafas chiqarishda qovurg'alarni pastga tortadi."],
+   ['ekf',"Ko'krak ichi fassiyasi",pl(0x9d8090),.04,"Ko'krak qafasi ichki devorini qoplovchi parda."],
+   ['ppl',"Pariyetal plevra",pl(0x9a7aa0),.04,"Plevraning ko'krak devoriga yopishgan varag'i."],
+   ['bosh',"Plevra bo'shlig'i",new THREE.MeshPhysicalMaterial({color:0xb08ac0,transparent:true,opacity:.35,roughness:.1}),.05,"Ikki plevra varag'i orasidagi tor bo'shliq — ozgina suyuqlik ishqalanishni kamaytiradi."],
+   ['vpl',"Visseral plevra",pl(0xb06070,{map:tex('vp','#b46878','rgba(80,20,30,.35)')}),.04,"O'pkaning o'ziga yopishgan plevra varag'i."],
+   ['bronx',"Bronxial daraxt",pl(0xe8d6b0),.45,"Traxeyadan boshlanib, tobora mayda shoxlarga bo'linadigan havo yo'llari.",bron],
+   ['bolak',"O'pka bo'laklari",pl(0xb55a5a,{map:tex('lb','#b9605e','rgba(90,20,20,.45)')}),.1,"O'ng o'pka 3 ta, chap o'pka 2 ta bo'lakdan iborat."],
+   ['alveola',"Alveolyar to'qima",pl(0xc8566a),.2,"Millionlab havo pufakchalari (alveolalar) — kislorod qonga shu yerda o'tadi.",alv],
+   ['tomir',"O'pka tomirlari",std(0xc8202c),.15,"O'pka arteriyalari (ko'k — kislorodsiz qon) va venalari (qizil — kislorodli qon).",pv]],{gap:.16,curv:.16,sp:1.5})}
+// qo'l va oyoq — 7 qatlam: yig'ilganda ichma-ich, sochilganda yonma-yon
+function limbGeo(kind,s){if(kind==='qol'){const pr=[[0,-1.6],[.13,-1.6],[.16,-1.35],[.15,-1.05],[.12,-.75],[.2,-.4],[.22,0],[.2,.4],[.25,.8],[.27,1.2],[.22,1.5],[0,1.62]].map(([r,y])=>new THREE.Vector2(r*s,y));const g=new THREE.LatheGeometry(pr,48);return g}
+  const pr=[[0,-.2],[.2,-.2],[.24,-.05],[.22,.25],[.19,.7],[.24,1.1],[.27,1.5],[0,1.55]].map(([r,y])=>new THREE.Vector2(r*s,y));return new THREE.LatheGeometry(pr,48)}
+function handPart(kind,s,mat){const g=new THREE.Group();if(kind==='qol'){const palm=new THREE.Mesh(new THREE.BoxGeometry(.32*s,.42,.12*s,4,4,2),mat);palm.position.y=-1.85;g.add(palm);for(let i=0;i<5;i++){const f=new THREE.Mesh(new THREE.CapsuleGeometry(.035*s,i===0?.2:.3,4,8),mat);if(i===0){f.position.set(.2*s,-1.85,0);f.rotation.z=.6}else{f.position.set((-.12+(i-1)*.08)*s,-2.25,0)}g.add(f)}}
+  else{const foot=new THREE.Mesh(new THREE.CapsuleGeometry(.2*s,.62,8,16),mat);foot.rotation.x=Math.PI/2;foot.scale.set(1,1,.6);foot.position.set(0,-.25,.32);g.add(foot);for(let i=0;i<5;i++){const t=new THREE.Mesh(new THREE.SphereGeometry((i===0?.06:.042)*s,12,8),mat);t.position.set((-.13+i*.065)*s,-.3,.82-Math.abs(i-1)*.03);g.add(t)}}return g}
+function limbModel(kind){const M=newModel(kind,kind==='qol'?"Qo'l ichida nima bor? · 7 qatlam":"Inson oyog'i · 7 qatlam (oyoq panjasi)");M.exK=1;
+  const L=[['teri','Teri',std(0xffffff,{map:BT.skin(),roughness:.6}),1,"Tashqi himoya qatlami: sezgi retseptorlari, ter bezlari."],['yog',"Teri osti to'qimasi (yog')",std(0xffffff,{map:BT.fat(),roughness:.55}),.95,"Energiya zaxirasi, issiqlik izolyatsiyasi va zarbani yumshatish."],['mushak','Mushaklar',std(0xffffff,{map:BT.muscle(),roughness:.5}),.9,"Harakatni ta'minlaydi — suyaklarni paylar orqali tortadi."],['pay','Paylar (tendonlar)',std(0xffffff,{map:BT.tendon(),roughness:.4}),.84,"Mushakni suyakka biriktiruvchi pishiq tolali tizimchalar."],['tomir','Qon tomirlari va nervlar',std(0xe8c0b0,{transparent:true,opacity:.25}),.82,"Arteriya (qizil), vena (ko'k) va nervlar (sariq) — oziqlantirish va boshqaruv."],['boylam',kind==='qol'?'Boylamlar':'Boylamlar va tovon fassiyasi',std(0xffffff,{map:BT.tendon(),roughness:.35,transparent:true,opacity:.9}),.8,"Suyaklarni bir-biriga bog'lab, bo'g'imlarni mustahkamlaydi."],['suyak','Suyaklar',std(0xffffff,{map:BT.bone(),roughness:.6}),.5,kind==='qol'?"Yelka suyagi, bilak suyaklari (bilak va tirsak), kaft va barmoq suyaklari.":"Oyoq panjasida 26 ta suyak: tovon, oshiq, kaft oldi, panja va barmoq suyaklari."]];
+  L.forEach(([k,n,mat,s,info],i)=>{const g=new THREE.Group();
+    if(k==='suyak'){const bm=mat;if(kind==='qol'){const hum=new THREE.Mesh(new THREE.CylinderGeometry(.06,.07,1.4,16),bm);hum.position.y=.85;g.add(hum);for(const x of[-.05,.05]){const fa=new THREE.Mesh(new THREE.CylinderGeometry(.035,.04,1.3,12),bm);fa.position.set(x,-.75,0);g.add(fa)}const head=new THREE.Mesh(new THREE.SphereGeometry(.11,16,12),bm);head.position.y=1.55;g.add(head)}else{for(const x of[-.06,.08]){const t=new THREE.Mesh(new THREE.CylinderGeometry(x<0?.07:.04,x<0?.06:.035,1.5,14),bm);t.position.set(x,.75,0);g.add(t)}}g.add(handPart(kind,.75,bm))}
+    else if(k==='tomir'){g.add(new THREE.Mesh(limbGeo(kind,s),mat));const t=tubes(16,kind==='qol'?3:1.6,.014,[0xc8202c,0x2d45c8,0xf2c230],60+i,.26,{wig:1.5});t.position.y=kind==='qol'?0:.7;g.add(t)}
+    else{g.add(new THREE.Mesh(limbGeo(kind,s),mat));g.add(handPart(kind,s,mat))}
+    addPart(M,{k,n,col:mat.color.getHex(),obj:g,dir:V3((i-3)*.62,0,0),info})});
+  M.exFit=.6;M.defaults={style:"real",cut:"yoq",proc:false,ex:1};return M}
+function mEye(){const M=newModel('koz',"Inson ko'zi · tuzilishi");M.exK=1;M.exFit=.9;const P=[];
+  const add=(k,n,col,obj,dx,info)=>addPart(M,{k,n,col,obj:new THREE.Group().add(obj),dir:V3(dx,0,0),info});
+  const scl=new THREE.Mesh(new THREE.SphereGeometry(1,96,64,0,Math.PI*2,.35,Math.PI-.35),std(0xffffff,{map:BT.sclera(),roughness:.35}));scl.rotation.z=Math.PI/2;
+  const cho=new THREE.Mesh(new THREE.SphereGeometry(.97,96,64,0,Math.PI*2,.45,Math.PI-.45),std(0xffffff,{map:BT.choroid(),roughness:.5,side:THREE.DoubleSide}));cho.rotation.z=Math.PI/2;
+  const ret=new THREE.Mesh(new THREE.SphereGeometry(.94,96,64,0,Math.PI*2,.9,Math.PI-.9),std(0xffffff,{map:BT.retina(),roughness:.55,side:THREE.DoubleSide}));ret.rotation.z=Math.PI/2;
+  const vit=new THREE.Mesh(new THREE.SphereGeometry(.9,64,48),glass(0xdff4ff,.28));vit.scale.set(.85,1,1);vit.position.x=.08;
+  const len=new THREE.Mesh(new THREE.SphereGeometry(.36,64,48),glass(0xfff7e0,.5));len.scale.set(.42,1,1);len.position.x=-.58;
+  const cil=new THREE.Mesh(new THREE.TorusGeometry(.48,.09,24,96),std(0xffffff,{map:BT.muscle(),roughness:.5}));cil.rotation.y=Math.PI/2;cil.position.x=-.62;
+  const iri=new THREE.Mesh(new THREE.RingGeometry(.13,.52,96),std(0xffffff,{map:BT.iris(),roughness:.5,side:THREE.DoubleSide}));const uv=iri.geometry.attributes.uv,pp=iri.geometry.attributes.position;for(let i=0;i<uv.count;i++)uv.setXY(i,.5+pp.getX(i)/1.08,.5+pp.getY(i)/1.08);iri.rotation.y=-Math.PI/2;iri.position.x=-.74;
+  const pup=new THREE.Mesh(new THREE.CircleGeometry(.13,48),std(0x050505,{roughness:.2,side:THREE.DoubleSide}));pup.rotation.y=-Math.PI/2;pup.position.x=-.745;
+  const cor=new THREE.Mesh(new THREE.SphereGeometry(.62,64,32,0,Math.PI*2,0,.9),glass(0xeefaff,.3));cor.rotation.z=Math.PI/2;cor.position.x=-.38;
+  const opt=new THREE.Mesh(new THREE.CylinderGeometry(.14,.16,1,24),std(0xe8b060,{roughness:.6}));opt.rotation.z=Math.PI/2;opt.position.set(1.4,-.08,0);
+  add('cornea',"Shox parda (korneya)",0xeefaff,cor,-2.6,"Ko'zning shaffof oldingi qatlami — ko'zni himoya qiladi va yorug'likni fokuslashga yordam beradi. Unda qon tomirlari yo'q. Ustida yupqa himoya pardasi — kon'yunktiva.");
+  add('iris',"Rangdor parda (iris)",0x3f7f8f,iri,-2.0,"Ko'zning rangli qismi — qorachiq o'lchamini boshqaradi.");
+  add('pupil',"Qorachiq",0x111111,pup,-1.5,"Yorug'lik ko'zga kiradigan qora teshik; kam yorug'likda kengayadi.");
+  add('lens',"Gavhar (linza)",0xfff7e0,len,-1.0,"Shaffof, shaklini o'zgartiradigan linza — yorug'likni to'r pardaga fokuslaydi (yaqin va uzoqni ko'rish).");
+  add('ciliary',"Kiprik tanasi",0xa3242a,cil,-.45,"Gavhar shaklini o'zgartiruvchi mushaklar va oziqlantiruvchi suyuqlik (suvli namlik) ishlab chiqaradi.");
+  add('vitreous',"Shishasimon tana",0xdff4ff,vit,.25,"Ko'zni to'ldirib turuvchi tiniq jelsimon modda — shaklini saqlaydi va to'r pardani tutib turadi.");
+  add('retina',"To'r parda (retina)",0xe0702e,ret,.95,"Yorug'likni nerv signallariga aylantiradi: ~126 mln fotoretseptor — tayoqchalar (tungi, chekka ko'rish) va kolbachalar (rang, aniqlik). Makula va markaziy chuqurcha (foveya) — eng aniq ko'rish nuqtasi.");
+  add('choroid',"Tomirli parda (xoroid)",0x5a0f14,cho,1.6,"Qon tomirlariga boy qatlam — to'r pardani kislorod va ozuqa bilan ta'minlaydi.");
+  add('sclera',"Oqlik parda (sklera)",0xf3eee6,scl,2.25,"Ko'zni himoya qiluvchi va shaklini saqlovchi pishiq oq qavat.");
+  add('nerve',"Ko'rish nervi",0xe8b060,opt,3.0,"Ko'rish ma'lumotini to'r pardadan miyaga uzatadi; miya tasvirni yaratadi.");
+  M.defaults={style:'real',cut:'yoq',proc:false,ex:.6};M.note="Ko'z faktlari: ko'rish maydoni ≈200°, ~10 mln rangni ajratadi, daqiqasiga 15–20 marta pirpiraydi, 6 ta ko'z mushagi, toza tunda ≈48 km uzoqdagi sham alangasini ko'ra oladi.";return M}
+function mEar(){const M=newModel('quloq',"Inson qulog'i · anatomiyasi");M.exK=.7;M.exFit=.7;const add=(k,n,col,obj,dx,info)=>addPart(M,{k,n,col,obj,dir:V3(dx,0,0),info});
+  const skin=std(0xffffff,{map:BT.skin(),roughness:.55}),bone=std(0xffffff,{map:BT.bone(),roughness:.5});
+  const sh=new THREE.Shape();sh.moveTo(0,-.6);sh.bezierCurveTo(.5,-.65,.55,.1,.35,.55);sh.bezierCurveTo(.15,.85,-.35,.8,-.4,.35);sh.bezierCurveTo(-.45,0,-.2,-.1,-.15,-.3);sh.bezierCurveTo(-.1,-.5,-.25,-.55,0,-.6);
+  const hole=new THREE.Path();hole.absarc(.05,.1,.12,0,Math.PI*2,true);sh.holes.push(hole);
+  const pin=new THREE.Mesh(new THREE.ExtrudeGeometry(sh,{depth:.12,bevelEnabled:true,bevelThickness:.08,bevelSize:.07,bevelSegments:6,curveSegments:32}),skin);pin.rotation.y=Math.PI/2;pin.position.set(-1.5,0,0);
+  add('pinna',"Tashqi quloq (suprana)",0xd9a184,new THREE.Group().add(pin),-1.6,"Tovush to'lqinlarini yig'ib, quloq yo'liga yo'naltiradi.");
+  const can=new THREE.Mesh(new THREE.CylinderGeometry(.1,.12,1,32,1,true),std(0xffffff,{map:BT.skin(),side:THREE.DoubleSide}));can.rotation.z=Math.PI/2;can.position.x=-.85;add('canal',"Quloq yo'li",0xd9a184,new THREE.Group().add(can),-1.0,"Tovush to'lqinlari shu yo'l orqali nog'ora pardaga yetadi.");
+  const dr=new THREE.Mesh(new THREE.CircleGeometry(.16,48),new THREE.MeshPhysicalMaterial({color:0xd8c8b8,roughness:.2,transparent:true,opacity:.85,side:THREE.DoubleSide,clearcoat:1}));dr.rotation.y=Math.PI/2;dr.position.x=-.33;add('drum',"Nog'ora parda",0xd8c8b8,new THREE.Group().add(dr),-.5,"Tovush urilganda tebranadigan yupqa parda.");
+  const os=new THREE.Group();const mal=new THREE.Mesh(new THREE.CapsuleGeometry(.025,.18,4,8),bone);mal.position.set(-.25,.05,0);mal.rotation.z=.4;const inc=new THREE.Mesh(new THREE.SphereGeometry(.05,16,12),bone);inc.position.set(-.16,.1,0);const st=new THREE.Mesh(new THREE.TorusGeometry(.04,.01,8,24,Math.PI),bone);st.position.set(-.07,.08,0);st.rotation.z=-Math.PI/2;const fp=new THREE.Mesh(new THREE.BoxGeometry(.01,.05,.07),bone);fp.position.set(-.03,.08,0);os.add(mal,inc,st,fp);
+  add('ossicle',"O'rta quloq suyakchalari (bolg'acha, sandon, uzangi)",0xe8dcc0,os,-.05,"Uchta mitti suyakcha tebranishni kuchaytirib ichki quloqqa uzatadi. Uzangi — tanadagi eng kichik suyak.");
+  const coch=new THREE.Group();const cpts=[];for(let i=0;i<=120;i++){const t=i/120,a=t*Math.PI*2*2.6,r=.2*(1-t*.75);cpts.push(V3(.25+t*.12,Math.cos(a)*r,Math.sin(a)*r))}coch.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(cpts),240,.045,12),std(0xd9b58a,{roughness:.35,metalness:.2})));
+  for(let i=0;i<3;i++){const t=new THREE.Mesh(new THREE.TorusGeometry(.13,.02,8,48,Math.PI*1.6),std(0xd9b58a,{roughness:.35}));t.position.set(.1,.28,0);t.rotation.set(i*Math.PI/2,i*.7,0);coch.add(t)}
+  add('cochlea',"Ichki quloq (chig'anoq va muvozanat kanallari)",0xd9b58a,coch,.6,"Chig'anoq tebranishni elektr signallariga aylantiradi (15 000 dan ortiq tukli hujayra). Yarim doira kanallar muvozanatni boshqaradi.");
+  const nv=tubes(14,.6,.012,[0xf2c230,0xe0a020],71,.12);nv.rotation.z=Math.PI/2;nv.position.x=.65;add('nerve',"Eshitish nervi",0xf2c230,new THREE.Group().add(nv),1.2,"Elektr signallarini ichki quloqdan miyaga uzatadi — tovushni aslida miya «eshitadi».");
+  const ms=new THREE.Mesh(new THREE.SphereGeometry(.38,48,32),std(0xffffff,{map:BT.spongy(),roughness:.85}));ms.scale.set(1,.8,.7);ms.position.set(.4,-.45,0);add('mastoid',"So'rg'ichsimon (mastoid) suyak",0xe6d6b4,new THREE.Group().add(ms),1.8,"Chakka suyagidagi havoli g'ovaklar — tovush rezonansi va quloqni himoya qilishga yordam beradi.");
+  M.defaults={style:'real',cut:'yoq',proc:false,ex:.6};M.note="Tovush yo'li: tashqi quloq → quloq yo'li → nog'ora parda → suyakchalar → chig'anoq → nerv → miya. Quloq uxlaganda ham ishlaydi.";return M}
+function mTooth(){const M=newModel('tish',"Tish · tuzilishi");M.exK=1;
+  const prof=(s,y0,y1)=>{const P=[[0,1.05],[.32,1.02],[.46,.9],[.5,.65],[.47,.35],[.42,.1],[.36,-.3],[.28,-.8],[.16,-1.25],[.04,-1.45],[0,-1.47]].filter(([,y])=>y<=y1+.001&&y>=y0-.001);return P.map(([r,y])=>new THREE.Vector2(r*s,y*(s>.9?1:s*1.05)))};
+  const lathe=(pts,mat)=>new THREE.Mesh(new THREE.LatheGeometry(pts,72),mat);
+  const en=lathe(prof(1,.1,1.05),new THREE.MeshPhysicalMaterial({color:0xf7f3ea,roughness:.15,clearcoat:1,clearcoatRoughness:.08,sheen:.3}));
+  const de=lathe(prof(.88,-1.47,1.05),std(0xe9d6a8,{roughness:.45}));
+  const pu=new THREE.Mesh(new THREE.CapsuleGeometry(.12,1.1,8,16),std(0xd2484e,{map:BT.vess(),roughness:.5}));pu.position.y=-.15;
+  const ce=lathe(prof(1.01,-1.47,.12),std(0xd8c08a,{roughness:.7}));
+  const pdl=lathe(prof(1.08,-1.5,.0),new THREE.MeshPhysicalMaterial({color:0xf0b6b6,transparent:true,opacity:.45,roughness:.6}));
+  const bone=new THREE.Group();const bb=new THREE.Mesh(new THREE.BoxGeometry(1.7,1.4,1.1),std(0xffffff,{map:BT.spongy(),roughness:.85}));bb.position.y=-.85;const gum=new THREE.Mesh(new THREE.BoxGeometry(1.74,.16,1.14),std(0xe07a86,{roughness:.5}));gum.position.y=-.1;bone.add(bb,gum);
+  const add=(k,n,col,o,dy,info)=>addPart(M,{k,n,col,obj:new THREE.Group().add(o),dir:V3(0,dy,0),info});
+  add('emal',"Emal",0xf7f3ea,en,2.0,"Tishning qattiq, tashqi himoya qatlami — minerallarga boy, tanadagi eng qattiq to'qima.");
+  add('dentin',"Dentin",0xe9d6a8,de,1.2,"Tishning asosiy massasini tashkil qiladigan, emaldan yumshoqroq, kamroq mineralli qatlam.");
+  add('pulpa',"Pulpa",0xd2484e,pu,.55,"Tish ichidagi yumshoq to'qima: qon tomirlari, nervlar va biriktiruvchi to'qima.");
+  add('sement',"Sement",0xd8c08a,ce,0,"Tish ildizlarini qoplagan yupqa ohakli qatlam — jag' suyagiga birikishga yordam beradi.");
+  add('pdl',"Periodontal boylam",0xf0b6b6,pdl,-.6,"Tishni suyakka mahkamlab turuvchi tolali biriktiruvchi to'qima; chaynash zarbasini yumshatadi.");
+  add('suyak',"Alveolyar suyak va milk",0xe6d6b4,bone,-1.3,"Tishni ushlab turuvchi jag' suyagi (g'ovak tuzilishli) va uni qoplagan milk.");
+  M.defaults={style:'real',cut:'chorak',proc:false,ex:0};M.note="Kattalarda 32 ta doimiy tish, bolalarda 20 ta sut tishi.";return M}
+function mArtery(){const M=newModel('arteriya',"Arteriya · sog'lom va aterosklerozli");M.exK=1;
+  const wall=(inner,narrow)=>{const pts=[];const N=40;for(let i=0;i<=N;i++){const y=-1.6+i/N*3.2;pts.push(new THREE.Vector2(.5,y))}for(let i=N;i>=0;i--){const y=-1.6+i/N*3.2;pts.push(new THREE.Vector2(inner,y))}return new THREE.LatheGeometry(pts,64,0,Math.PI)};
+  const wm=std(0xc85a5a,{roughness:.45,side:THREE.DoubleSide}),inm=std(0xe8a0a0,{roughness:.35});
+  const mk=(x,ath)=>{const g=new THREE.Group();const w=new THREE.Mesh(wall(.38),wm);g.add(w);if(ath){const pts=[];for(let i=0;i<=40;i++){const y=-1.6+i/40*3.2;const k=Math.exp(-y*y*2.2);pts.push(new THREE.Vector2(.38-.27*k-.02,y))}pts.push(new THREE.Vector2(.38,1.6));pts.push(new THREE.Vector2(.38,-1.6));const pl=new THREE.Mesh(new THREE.LatheGeometry(pts,64,0,Math.PI),std(0xffffff,{map:BT.fat(),roughness:.7,side:THREE.DoubleSide}));g.add(pl)}g.rotation.y=Math.PI/2;g.position.x=x;return g};
+  const h=mk(-.7,false),a=mk(.7,true);
+  addPart(M,{k:'sog',n:"Sog'lom arteriya",col:0xc85a5a,obj:h,dir:V3(-.5,0,0),info:"Ichki yuzasi silliq, keng — qon (eritrotsitlar) erkin oqadi."});
+  addPart(M,{k:'ater',n:"Ateroskleroz (blyashka bilan toraygan)",col:0xe0a43a,obj:a,dir:V3(.5,0,0),info:"Devorga yog' (xolesterin) blyashkasi yig'ilib, tomir torayadi — qon oqimi qiyinlashadi. Yurak va qon tomir kasalliklari xavfini oshiradi; tashxis va davolash uchun shifokorga murojaat qiling."});
+  const R=rnd(81);const geo=new THREE.TorusGeometry(.055,.03,8,16);const cells=[];for(const [x,n] of[[-.7,26],[.7,26]]){const inst=new THREE.InstancedMesh(geo,std(0xc41d24,{roughness:.35}),n);M.group.add(inst);for(let i=0;i<n;i++)cells.push({inst,i,x,y:-1.6+R()*3.2,a:R()*6,b:R()*6,r:R()*.22,ath:x>0})}
+  const d=new THREE.Object3D();M.tick=(t,dt)=>{if(!X.proc)return;for(const c of cells){const k=c.ath?Math.exp(-c.y*c.y*2.2):0;const sp=c.ath?(.25+.5*k):.45;c.y+=dt*sp;if(c.y>1.6)c.y=-1.6;const rr=c.r*(1-k*.8);d.position.set(c.x+Math.cos(c.a)*rr*.5,c.y,-.05-Math.abs(Math.sin(c.a))*rr);d.rotation.set(c.a+t*.6,c.b,0);d.updateMatrix();c.inst.setMatrixAt(c.i,d.matrix)}cells.forEach(c=>c.inst.instanceMatrix.needsUpdate=true)};
+  M.defaults={style:'real',cut:'yoq',proc:true};return M}
+
+const MODELS=[['yurak','🫀','Yurak',mHeart],['koz','👁','Ko\'z',mEye],['quloq','👂','Quloq',mEar],['tish','🦷','Tish',mTooth],['bosh','🧠','Bosh qatlamlari',mHead],['opka','🫁','O\'pka qatlamlari',mLung],['qol','💪','Qo\'l qatlamlari',()=>limbModel('qol')],['oyoq','🦶','Oyoq qatlamlari',()=>limbModel('oyoq')],['tirnoq','💅','Tirnoq qatlamlari',mNail],['arteriya','🩸','Arteriya',mArtery],['trafo','⚡','Transformator',mTrafo],['yer','🌍',"Yer qatlamlari",mEarth],['hujayra','🦠','Hujayra',mCell],['yol','🛣',"Yo'l to'shamasi",mRoad],['fayl','📂',"O'z faylim",null]];
 
 /* ---------------- sahna ---------------- */
 function build(){if($('nfX'))return;
@@ -352,8 +514,8 @@ async function load(fn){const L=$('xLoad');L.hidden=false;X.loading++;
     const k=1.8/M.size;M.group.scale.setScalar(k);M.group.position.copy(c).multiplyScalar(-k);M.scale=k;M.rad=sz.length()*k/2*.92;$('xBpm').textContent='';
     M.parts.forEach(P=>{if(!P.dir){const d=P.base.clone().sub(c);P.dir=d.length()<1e-3?V3(0,1,0):d.normalize().multiplyScalar(M.size*.3)}});
     X.sc.add(M.group);X.ped.position.y=-.9*sz.y/M.size-.05;
-    home(true);X.ex=0;X.exT=null;$('xEx').value=0;const df=M.defaults||{};X.style=df.style||'real';X.proc=df.proc!==false;$('xProcB').classList.toggle('on',X.proc);
-    applyStyle();setCut(df.cut||'yoq');placeParts();renderParts();info();$('xTit').textContent=M.title;$('xNote').textContent=M.note||'';
+    home(true);X.ex=0;X.exT=null;$('xEx').value=0;const df=M.defaults||{};X.style=df.style||'real';X.proc=df.proc!==false;$('xProcB').classList.toggle('on',X.proc);if(df.ex)X.exT=df.ex;
+    applyStyle();setCut(df.cut||'yoq');placeParts();renderParts();info();if(df.ex){const pos=V3(1.55,.85,3.0).normalize().multiplyScalar(fitDist()*(1+(M.exFit||.55)*df.ex));flyCam(V3(0,0,0),pos,0)}$('xTit').textContent=M.title;$('xNote').textContent=M.note||'';
     document.querySelectorAll('#xModels [data-mdl]').forEach(b=>b.classList.toggle('on',b.dataset.mdl===M.key));
     buildLabels()}
   catch(er){console.warn(er);try{showToast('3D: '+(er.message||er))}catch(e){}}
