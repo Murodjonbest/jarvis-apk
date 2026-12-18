@@ -250,6 +250,7 @@ public class PhonePlugin extends Plugin {
     @PluginMethod
     public void settings(PluginCall call) {
         String p = call.getString("page", "main"); String a;
+        if ("appinfo".equals(p)) { try { start(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx().getPackageName()))); call.resolve(ok()); return; } catch (Exception e) { } }
         switch (p) { case "wifi": a = Settings.ACTION_WIFI_SETTINGS; break; case "bluetooth": a = Settings.ACTION_BLUETOOTH_SETTINGS; break; case "location": a = Settings.ACTION_LOCATION_SOURCE_SETTINGS; break;
             case "display": a = Settings.ACTION_DISPLAY_SETTINGS; break; case "sound": a = Settings.ACTION_SOUND_SETTINGS; break; case "battery": a = Intent.ACTION_POWER_USAGE_SUMMARY; break;
             case "data": a = Settings.ACTION_DATA_ROAMING_SETTINGS; break; case "apps": a = Settings.ACTION_APPLICATION_SETTINGS; break; case "airplane": a = Settings.ACTION_AIRPLANE_MODE_SETTINGS; break;

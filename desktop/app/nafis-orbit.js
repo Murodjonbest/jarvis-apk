@@ -47,7 +47,7 @@ function build(){
       <select id="oShape"><option value="sphere">Shar</option><option value="box">Kub</option><option value="plane">Tekislik</option><option value="cyl">Silindr</option><option value="torus">Halqa</option></select>
       <button data-a="wire">▦ Karkas</button><button data-a="an">✦ Tahlil</button>
     </div>
-    <div class="vBtns"><button data-a="wind" id="oWind">🌬 Shamol</button><button data-a="sats" id="oSats" class="on">🛰 Jismlar</button><button data-a="spin" id="oSpin">⟳ Avto</button><button data-a="zin">＋</button><button data-a="zout">－</button><button data-a="reset">⌂</button><button data-a="close" class="x">✕</button></div>
+    <div class="vBtns"><button data-a="story" id="oStory">📜 Hikoyalar</button><button data-a="wind" id="oWind">🌬 Shamol</button><button data-a="sats" id="oSats" class="on">🛰 Jismlar</button><button data-a="spin" id="oSpin">⟳ Avto</button><button data-a="zin">＋</button><button data-a="zout">－</button><button data-a="reset">⌂</button><button data-a="close" class="x">✕</button></div>
   </div>
   <div class="oInfo" id="oInfo" hidden></div>
   <input type="file" id="oFile" accept="image/*" hidden>`;
@@ -76,7 +76,7 @@ function init3d(){
   const host=$('oCv');const r=new THREE.WebGLRenderer({antialias:true,alpha:true});r.setPixelRatio(Math.min(2,window.devicePixelRatio||1));host.appendChild(r.domElement);O.r=r;
   const sc=new THREE.Scene();O.scene=sc;const cam=new THREE.PerspectiveCamera(42,1,0.01,500);cam.position.set(0,0.6,3.4);O.cam=cam;
   const ctl=new OrbitControls(cam,r.domElement);ctl.enableDamping=true;ctl.dampingFactor=.07;ctl.minDistance=1.25;ctl.maxDistance=12;ctl.autoRotate=true;ctl.autoRotateSpeed=.45;ctl.rotateSpeed=.6;ctl.zoomSpeed=.9;O.ctl=ctl;
-  sc.add(new THREE.AmbientLight(0x6688aa,.55));const sun=new THREE.DirectionalLight(0xffffff,2.1);sun.position.set(5,2,4);sc.add(sun);
+  const amb=new THREE.AmbientLight(0x6688aa,.55);sc.add(amb);const sun=new THREE.DirectionalLight(0xffffff,2.1);sun.position.set(5,2,4);sc.add(sun);O.sun=sun;O.amb=amb;
   // yulduzlar
   const g=new THREE.BufferGeometry();const N=2600,pos=new Float32Array(N*3);for(let i=0;i<N;i++){const v=new THREE.Vector3().randomDirection().multiplyScalar(60+Math.random()*80);pos.set([v.x,v.y,v.z],i*3)}
   g.setAttribute('position',new THREE.BufferAttribute(pos,3));sc.add(new THREE.Points(g,new THREE.PointsMaterial({color:0x9fdcff,size:.18,sizeAttenuation:true,transparent:true,opacity:.8})));
@@ -84,7 +84,7 @@ function init3d(){
   const earth=new THREE.Group();O.earth=earth;sc.add(earth);
   const day=tex('vendor/earth/earth-blue-marble.jpg');
   const em=new THREE.MeshPhongMaterial({map:day,bumpMap:tex('vendor/earth/earth-topology.png'),bumpScale:.035,specular:new THREE.Color(0x335577),shininess:14,emissiveMap:tex('vendor/earth/earth-night.jpg'),emissive:new THREE.Color(0xffcc88),emissiveIntensity:.35});
-  const globe=new THREE.Mesh(new THREE.SphereGeometry(1,128,128),em);globe.name='globe';earth.add(globe);O.globe=globe;
+  O.em=em;const globe=new THREE.Mesh(new THREE.SphereGeometry(1,128,128),em);globe.name='globe';earth.add(globe);O.globe=globe;
   const cl=new THREE.Mesh(new THREE.SphereGeometry(1.012,96,96),new THREE.MeshPhongMaterial({map:tex('vendor/earth/earth-clouds.png'),transparent:true,opacity:.45,depthWrite:false}));earth.add(cl);O.clouds=cl;
   const atm=new THREE.Mesh(new THREE.SphereGeometry(1.16,96,96),new THREE.ShaderMaterial({transparent:true,side:THREE.BackSide,blending:THREE.AdditiveBlending,depthWrite:false,
     uniforms:{c:{value:new THREE.Color(0x3fd2ff)}},vertexShader:'varying vec3 n;void main(){n=normalize(normalMatrix*normal);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
@@ -116,6 +116,34 @@ function pin(lat,lon,label,color,temp){if(temp){O.pins.filter(p=>p.temp).forEach
   O.earth.add(g);O.pins.push({g,ring,label,lat,lon,temp});return g}
 function flyTo(lat,lon,dist){const tgt=ll2v(lat,lon,1).normalize().multiplyScalar(dist||2.2);const from=O.cam.position.clone();const t0=performance.now();O.ctl.autoRotate=false;$('oSpin').classList.remove('on');
   const step=t=>{const k=Math.min(1,(t-t0)/1400),e=k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;O.cam.position.copy(from.clone().lerp(tgt,e).normalize().multiplyScalar(from.length()+(tgt.length()-from.length())*e));if(k<1)requestAnimationFrame(step)};requestAnimationFrame(step)}
+
+/* --- GPS: siz turgan haqiqiy joy --- */
+const GPS_K='jarvis_gps';
+function gpsCached(){try{const g=JSON.parse(localStorage.getItem(GPS_K)||'null');return g&&isFinite(g.lat)?g:null}catch(e){return null}}
+function gpsSave(p){const g={lat:p.coords.latitude,lon:p.coords.longitude,acc:Math.round(p.coords.accuracy||0),t:Date.now()};try{localStorage.setItem(GPS_K,JSON.stringify(g))}catch(e){}return g}
+function gpsGet(fresh){return new Promise((res,rej)=>{if(!navigator.geolocation)return rej({code:9});
+  const lo=()=>navigator.geolocation.getCurrentPosition(p=>res(gpsSave(p)),e=>rej(e),{enableHighAccuracy:false,timeout:15000,maximumAge:600000});
+  navigator.geolocation.getCurrentPosition(p=>res(gpsSave(p)),e=>{if(e&&e.code===1)rej(e);else lo()},{enableHighAccuracy:true,timeout:fresh?20000:12000,maximumAge:fresh?0:60000})})}
+window.jvGps=gpsGet;window.jvGpsCached=gpsCached;
+function gpsMsg(txt,btn,fn){let el=$('oGpsM');if(!el){el=document.createElement('div');el.id='oGpsM';el.style.cssText='position:absolute;left:50%;top:150px;transform:translateX(-50%);z-index:30;max-width:92%;background:rgba(6,20,34,.94);border:1px solid rgba(255,200,90,.55);border-radius:14px;padding:10px 12px;color:#ffe9b8;font:600 14px/1.35 Rajdhani,sans-serif;display:flex;gap:10px;align-items:center;box-shadow:0 8px 26px rgba(0,0,0,.5)';$('nfO').appendChild(el)}
+  el.innerHTML=`<span style="flex:1">📍 ${txt}</span>${btn?`<button style="flex:none;background:linear-gradient(90deg,rgba(63,210,255,.35),rgba(169,139,255,.35));border:1px solid #3fd2ff;color:#fff;border-radius:10px;padding:6px 10px;font:700 13px Rajdhani,sans-serif">${btn}</button>`:''}<button data-x style="flex:none;background:none;border:0;color:#9cc;font-size:18px">✕</button>`;
+  el.hidden=false;el.onclick=e=>{if(e.target.closest('[data-x]')){el.hidden=true;return}if(e.target.tagName==='BUTTON'&&fn){el.hidden=true;fn()}};clearTimeout(el._t);el._t=setTimeout(()=>{el.hidden=true},14000)}
+function mePin(g){if(O.me){O.earth.remove(O.me.g);O.pins=O.pins.filter(p=>p!==O.me)}const grp=pin(g.lat,g.lon,'📍 Siz shu yerdasiz',0x46f0a6,false);O.me=O.pins[O.pins.length-1];
+  const r=Math.max(.0035,(g.acc||30)/6371000);const acc=new THREE.Mesh(new THREE.CircleGeometry(r,48),new THREE.MeshBasicMaterial({color:0x46f0a6,transparent:true,opacity:.22,side:THREE.DoubleSide,depthWrite:false}));grp.add(acc);grp.scale.setScalar(.55);return grp}
+async function gpsShow(g,fly,panel){O.loc={lat:g.lat,lon:g.lon,name:'Siz shu yerdasiz',gps:true,acc:g.acc};mePin(g);$('oLat').textContent=dms(g.lat,'N','S');$('oLon').textContent=dms(g.lon,'E','W');
+  $('oSrc').textContent='GPS · ±'+(g.acc>=1000?(g.acc/1000).toFixed(1)+' km':(g.acc||'?')+' m');
+  if(fly)flyTo(g.lat,g.lon,innerWidth<innerHeight?1.7:1.45);
+  if(panel)info(g.lat,g.lon,'📍 Siz shu yerdasiz');
+  try{const pn=await Promise.race([placeName(g.lat,g.lon,14),new Promise(r=>setTimeout(()=>r(null),7000))]);const nm=pn&&(pn.city||pn.district||pn.region);if(nm){O.loc.name=nm;$('oCity').textContent=nm;try{localStorage.setItem('jarvis_gps_place',JSON.stringify({name:nm,district:pn.district||'',region:pn.region||'',country:pn.country||'',t:Date.now()}))}catch(e){}}if(nm&&panel&&$('oPN')&&!$('oInfo').hidden)$('oPN').textContent='📍 '+nm+' — siz shu yerdasiz'}catch(e){}}
+async function myGps(fresh,panel){const c=gpsCached();if(c&&(panel||!O.me))gpsShow(c,true,panel);
+  try{const g=await gpsGet(fresh);const moved=!c||!O.loc||!O.loc.gps||Math.hypot(g.lat-O.loc.lat,g.lon-O.loc.lon)>.0003;if(moved)await gpsShow(g,true,panel);gpsWatch();return g}
+  catch(e){const P=window.__phoneP;
+    if(e&&e.code===1)gpsMsg("Joylashuvga ruxsat berilmagan. Sozlamalar → Ruxsatlar → Joylashuv → «Ilova ishlatilayotganda ruxsat».",P?'Sozlamani ochish':'',()=>P&&P.settings({page:'appinfo'}));
+    else if(e&&e.code===2)gpsMsg("GPS o'chiq yoki signal yo'q. Telefonda «Joylashuv»ni yoqing.",P?'Yoqish':'',()=>P&&P.settings({page:'location'}));
+    else if(!c)gpsMsg("GPS joylashuvni aniqlay olmadi — shahar bo'yicha ko'rsatyapman. Ochiq joyda qayta ⌖ bosing.");
+    return null}}
+function gpsWatch(){if(O.gw!=null||!navigator.geolocation)return;try{O.gw=navigator.geolocation.watchPosition(p=>{const g=gpsSave(p);if(O.on&&O.loc&&O.loc.gps&&Math.hypot(g.lat-O.loc.lat,g.lon-O.loc.lon)>.0003)gpsShow(g,false,false)},()=>{},{enableHighAccuracy:true,maximumAge:30000,timeout:60000})}catch(e){}}
+function gpsStop(){if(O.gw!=null){try{navigator.geolocation.clearWatch(O.gw)}catch(e){}O.gw=null}}
 // joy nomi (davlat, viloyat, tuman, shahar) — OpenStreetMap Nominatim
 // kirill yozuvidagi joy nomlarini lotinchaga (ruscha, qozoqcha, o'zbekcha kirill)
 const CYRL={а:'a',б:'b',в:'v',г:'g',д:'d',е:'e',ё:'yo',ж:'j',з:'z',и:'i',й:'y',к:'k',л:'l',м:'m',н:'n',о:'o',п:'p',р:'r',с:'s',т:'t',у:'u',ф:'f',х:'x',ц:'ts',ч:'ch',ш:'sh',щ:'sh',ъ:"'",ы:'i',ь:'',э:'e',ю:'yu',я:'ya',ў:"o'",қ:'q',ғ:"g'",ҳ:'h',і:'i',ә:'a',ө:'o',ү:'u',ң:'ng',ұ:'u',һ:'h',ї:'yi',є:'ye'};
@@ -189,11 +217,12 @@ async function act(a){const c=O.ctl;
   if(a==='wind'){const on=!O.wind||!O.wind.on;$('oWind').classList.toggle('on',on);if(on)windOn();else windOff();return}
   if(a==='sats'){const on=!$('oSats').classList.contains('on');$('oSats').classList.toggle('on',on);if(O.satG)O.satG.visible=on;O.satsOff=!on;return}
   if(a==='close')return close();
+  if(a==='story'){if(window.nafisStory)window.nafisStory.menu();return}
   if(a==='earth'||a==='material')return mode(a);
   if(a==='spin'){c.autoRotate=!c.autoRotate;$('oSpin').classList.toggle('on',c.autoRotate);return}
   if(a==='zin'||a==='zout'){const d=O.cam.position.length()*(a==='zin'?.8:1.25);O.cam.position.setLength(Math.max(c.minDistance,Math.min(c.maxDistance,d)));return}
   if(a==='reset'){O.cam.position.set(0,.6,O.mode==='earth'?3.4:3);c.target.set(0,0,0);return}
-  if(a==='home'){if(O.loc){flyTo(O.loc.lat,O.loc.lon);info(O.loc.lat,O.loc.lon,O.loc.name)}return}
+  if(a==='home'){toast('Joylashuv aniqlanmoqda…','GPS');myGps(true,true).then(g=>{if(!g&&O.loc){flyTo(O.loc.lat,O.loc.lon);info(O.loc.lat,O.loc.lon,O.loc.name)}});return}
   if(a==='find'){const q=$('oQ').value.trim();if(!q)return;try{const g=await geocode(q);pin(g.latitude,g.longitude,g.name,0xff5d73,true);flyTo(g.latitude,g.longitude);info(g.latitude,g.longitude,[g.name,g.country].filter(Boolean).join(', '))}catch(e){toast('Joy topilmadi: '+q,'ORBITAL')}return}
   if(a==='file')return $('oFile').click();
   if(a==='cam'){if(window.nafisKo){close();window.nafisKo.open()}return}
@@ -203,7 +232,7 @@ async function act(a){const c=O.ctl;
 /* --- HUD ma'lumotlari --- */
 async function hudData(){
   try{const city=(typeof myCity==='function'?myCity():localStorage.getItem('jarvis_city'))||'Guliston';$('oCity').textContent=city;$('oSrc').textContent='shahar · '+city;
-    if(!O.loc){const g=await geocode(city);O.loc={lat:g.latitude,lon:g.longitude,name:g.name};pin(g.latitude,g.longitude,g.name,0x46f0a6,false);$('oLat').textContent=dms(g.latitude,'N','S');$('oLon').textContent=dms(g.longitude,'E','W')}
+    const gc=gpsCached();if(!O.loc&&gc&&Date.now()-gc.t<6*3600e3){gpsShow(gc,false,false)}if(!O.loc){const g=await geocode(city);O.loc={lat:g.latitude,lon:g.longitude,name:g.name};pin(g.latitude,g.longitude,g.name,0x46f0a6,false);$('oLat').textContent=dms(g.latitude,'N','S');$('oLon').textContent=dms(g.longitude,'E','W')}
     if(window.weatherNow){const w=await window.weatherNow();$('oTemp').textContent=w.temp+'°C'}}catch(e){}
   try{if(navigator.getBattery){const b=await navigator.getBattery();const p=Math.round(b.level*100);$('oBat').textContent=p+'%'+(b.charging?' ⚡':'');
     $('oSeg').innerHTML=Array.from({length:20},(_,i)=>`<i class="${i<p/5?'on':''}"></i>`).join('');setArc('oArcR',p)}}catch(e){}
@@ -305,7 +334,7 @@ function windTick(){const w=O.wind;if(!w||!w.on||!w.mesh)return;const pos=w.mesh
   w.mesh.geometry.attributes.position.needsUpdate=true;w.mesh.geometry.attributes.color.needsUpdate=true}
 
 /* ===================== 🔎 Yaqinlashtirganda xarita o'zi ochiladi ===================== */
-function autoMap(t){if(O.mode!=='earth'||O.mapLock||((t|0)%12))return;const d=O.cam.position.length();if(d>1.42)return;
+function autoMap(t){if(O.mode!=='earth'||O.mapLock||O.noAuto||((t|0)%12))return;const d=O.cam.position.length();if(d>1.42)return;
   O.mapLock=true;const ray=new THREE.Raycaster();ray.setFromCamera(new THREE.Vector2(0,0),O.cam);const hit=ray.intersectObject(O.globe)[0];
   if(!hit||!hit.uv){O.mapLock=false;return}const lon=hit.uv.x*360-180,lat=hit.uv.y*180-90;
   satMap(lat,lon,'aniqlanmoqda…');placeName(lat,lon,10).then(p=>{const tt=$('sTitle');if(tt)tt.textContent=p.full||p.name;if(O.lfP){O.lfP.name=p.name;O.lfP.full=p.full}});
@@ -316,8 +345,8 @@ function open(o){o=o||{};build();$('nfO').classList.add('on');O.on=true;size();c
   clearInterval(clk);clk=setInterval(()=>{const n=new Date();$('oTime').textContent=`${P2(n.getHours())}:${P2(n.getMinutes())}:${P2(n.getSeconds())}`},1000);
   hudData();
   if(o.material)setMaterial(o.material);else mode(o.mode||'earth');
-  if(o.place){$('oQ').value=o.place;setTimeout(()=>act('find'),400)}}
-function close(){O.on=false;cancelAnimationFrame(O.raf);clearInterval(clk);const el=$('nfO');if(el)el.classList.remove('on')}
+  if(o.place){$('oQ').value=o.place;setTimeout(()=>act('find'),400)}else if(!o.material&&!o.story&&(o.mode||'earth')==='earth')setTimeout(()=>myGps(false,!!o.me),300)}
+function close(){O.on=false;gpsStop();try{window.nafisStory&&window.nafisStory.off()}catch(e){}cancelAnimationFrame(O.raf);clearInterval(clk);const el=$('nfO');if(el)el.classList.remove('on')}
 
 /* --- bosh ekran uchun kichik globus --- */
 function mini(host){const r=new THREE.WebGLRenderer({antialias:true,alpha:true});r.setPixelRatio(Math.min(2,window.devicePixelRatio||1));host.appendChild(r.domElement);
@@ -333,5 +362,5 @@ function mini(host){const r=new THREE.WebGLRenderer({antialias:true,alpha:true})
     const s=m==='speaking'?1+.03*Math.sin(performance.now()/90):1;g.scale.setScalar(s);r.render(sc,cam)};loop();
   return{stop(){alive=false;r.dispose();r.domElement.remove()}}}
 
-window.nafisOrbit={open,close,mini,flyTo:(lat,lon)=>{open();flyTo(lat,lon)},_O:O};
+window.nafisOrbit={open,close,mini,flyTo:(lat,lon)=>{open();flyTo(lat,lon)},_O:O,_api:{THREE,ll2v,flyTo,info}};
 window.dispatchEvent(new Event('nafis-orbit-ready'));

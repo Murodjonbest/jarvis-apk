@@ -43,7 +43,8 @@ function bodyBuild(){if($('nfB'))return;
     <div class="vBtns"><button data-b="spin" class="on">⟳ Avto</button><button data-b="xray">◐ Rentgen</button><button data-b="add" class="pri">＋ Ko'rsatkich kiritish</button><button data-b="ai">✦ AI xulosa</button><button data-b="x" class="x">✕</button></div></div>
   <div class="bMain">
     <div class="bL"><div class="vSec">TIZIMLAR</div><div id="bList"></div>
-      <div class="vSec" style="margin-top:12px">HAYOT DARAJASI</div><div id="bLvl"></div></div>
+      <div class="vSec" style="margin-top:12px">HAYOT DARAJASI</div><div id="bLvl"></div>
+      <div class="vSec" style="margin-top:12px">QATLAMLI 3D MODELLAR</div><div class="bLay">${[['yurak','🫀','Yurak'],['koz','👁',"Ko'z"],['quloq','👂','Quloq'],['tish','🦷','Tish'],['bosh','🧠','Bosh'],['opka','🫁',"O'pka"],['qol','💪',"Qo'l"],['oyoq','🦶','Oyoq'],['tirnoq','💅','Tirnoq'],['arteriya','🩸','Arteriya'],['hujayra','🦠','Hujayra']].map(([k,i,n])=>`<button data-b="h:${k}"><i>${i}</i>${n}</button>`).join('')}</div></div>
     <div class="bC"><div id="bCv"></div><div id="bLbl"></div><div id="bRuler" class="bRuler" style="display:none"></div><div class="bHud"><span>SKANER</span><b id="bScan">FAOL</b></div><svg id="bHudS" class="bHudS"></svg><div id="bHudC" class="bHudC"></div>
       <div class="bModes">${MODES.map(([k,n,ly])=>`<button data-b="m:${k}"${ly?' class="ly"':''}>${n}</button>`).join('')}</div></div>
     <div class="bR" id="bInfo"></div></div>
@@ -51,7 +52,7 @@ function bodyBuild(){if($('nfB'))return;
   <div class="bNote">ⓘ Umumiy ma'lumot, tibbiy maslahat emas. Shikoyat bo'lsa shifokorga murojaat qiling. · 3D model: BodyParts3D 4.0 © DBCLS, CC BY 4.0</div>
   <div class="bModal" id="bModal" hidden></div>`;
   document.body.appendChild(el);
-  el.addEventListener('click',e=>{const b=e.target.closest('[data-b]');if(b)bAct(b.dataset.b,b);const o=e.target.closest('[data-o]');if(o)sel(o.dataset.o)});
+  el.addEventListener('click',e=>{const b=e.target.closest('[data-b]');if(b&&b.dataset.b.startsWith('h:')){bodyClose();if(window.nafisHolo)window.nafisHolo.open({model:b.dataset.b.slice(2)});return}if(b)bAct(b.dataset.b,b);const o=e.target.closest('[data-o]');if(o)sel(o.dataset.o)});
   $('bList').innerHTML=Object.entries(ORG).map(([k,o])=>`<button data-o="${k}" style="--c:#${o.c.toString(16).padStart(6,'0')}"><i></i><b>${E(o.n)}</b><small>${E(o.s)}</small></button>`).join('');
   lvl();vit();init3()}
 function init3(){const host=$('bCv');const r=new THREE.WebGLRenderer({antialias:true,alpha:true});r.setPixelRatio(Math.min(2,devicePixelRatio||1));host.appendChild(r.domElement);

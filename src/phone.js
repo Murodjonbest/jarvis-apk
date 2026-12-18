@@ -250,7 +250,7 @@
 
   window.__ph = { P, tool, findContact, contacts, score, norm, digits, normNum, numberIn, nameOf, findApp, pkgOf, apps, screenText, messages, needAccess, say, fmtT, getMsgs: () => MSGS, setLast: s => { LAST = s; } };
   try { useBrowser = function () { return VS.engine === 'browser'; }; } catch (e) {}
-  const UZ = (() => { try { return CE.registerPlugin('UzTts'); } catch (e) { return null; } })();
+  const UZ = (() => { try { return window.__plug_UzTts || (window.__plug_UzTts = CE.registerPlugin('UzTts')); } catch (e) { return null; } })();
   const NN = window.jarvisNative || {};
 
   /* ---------- biriktirilgan oxirgi faylni eslab qolish (Telegramga yuborish uchun) ---------- */
@@ -311,7 +311,7 @@
 <div class="r" style="margin-top:10px;background:none"><i>📱</i><div class="t"><b>RHVoice (telefon ovozi)</b><small id="phRhSt">tekshirilmoqda…</small></div><button class="g" data-ps="rh">O'rnatish</button></div>
 <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="g" data-ps="rhopen">RHVoice'da o'zbek ovozini yuklash</button><button class="g" data-ps="rhre">Qayta tekshirish</button><button class="g" data-ps="vtest">🔊 Sinab ko'rish</button></div></div>
 <div class="r" style="display:block"><b>🎙 Gapimni tanish</b><small>«Aniq» — gapingizni Gemini taniydi (o'zbekchani, q/sh/gʻ va ismlarni ancha to'g'ri yozadi, ~1 soniya). «Tez» — telefonning o'zi (darhol, lekin xatoliroq). Tahrirlovchi tanilgan matnni sof adabiy o'zbek tiliga to'g'rilaydi.</small>
-<div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0" id="phStt"><button class="g" data-stt="aniq">🎯 Aniq (Gemini)</button><button class="g" data-stt="tez">⚡ Tez (telefon)</button><button class="g" data-fix="1">✎ Tahrirlovchi</button></div><small id="phSttSt"></small></div>
+<div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0" id="phStt"><button class="g" data-stt="aniq">🎯 Aniq (Gemini)</button><button class="g" data-stt="tez">⚡ Tez (telefon)</button><button class="g" data-fix="1">✎ Tahrirlovchi</button></div><div style="display:flex;gap:6px;flex-wrap:wrap;margin:0 0 6px;align-items:center" id="phSil"><small style="flex:1 1 100%">⏱ Tinglash sabri — gap orasidagi pauzada qancha kutsin:</small><button class="g" data-sil="900">⚡ Tez</button><button class="g" data-sil="0">🤖 Avto</button><button class="g" data-sil="2000">🧘 Sabrli</button></div><small id="phSttSt"></small></div>
 <div class="r" style="display:block"><b>🔊 Jarvis ovozi kuchi: <span id="phVb"></span></b><input type="range" id="phBoost" min="60" max="300" step="10">
 <small>Gapirganda telefon ovozi kamida <span id="phVm"></span>% gacha ko'tariladi</small><input type="range" id="phVmin" min="0" max="100" step="5"></div>
 <div class="ex"><b>Misollar:</b> «Fonarni yoq» · «Akmal Karimovga qo'ng'iroq qil» · «Telegramda kim nima yozdi?» · «Dilshodga "5 daqiqada chiqaman" deb javob yoz» · «Telegramda Anvarga shu faylni tashla» · «Ertaga 6:30 ga budilnik qo'y» · «Ovozni balandlat» · «Instagramni och»</div>
@@ -319,7 +319,10 @@
       document.body.appendChild(w);
       w.addEventListener('click', async e => {
         if (e.target === w || e.target.id === 'phClose') { w.style.display = 'none'; return; }
-        const b = e.target.closest('[data-ps]'); if (!b) return; const k = b.dataset.ps;
+        const b = e.target.closest('[data-ps],[data-stt],[data-fix],[data-src],[data-vv],[data-sil]'); if (!b) return; const k = b.dataset.ps || '';
+        if (b.dataset.busy) return; b.dataset.busy = '1'; b.style.opacity = '.55'; try { await Promise.race([psAct(k, b, e), new Promise(r => setTimeout(r, 8000))]); } catch (er) { toast('⚠ ' + (er && er.message || er), 'SOZLAMA'); } finally { delete b.dataset.busy; b.style.opacity = ''; }
+      });
+      async function psAct(k, b, e) {
         if (k === 'acc') await P.openSetting({ which: 'accDetail' });
         if (k === 'files' && FP) await FP.requestAll();
         if (k === 'hc' && HP) { const h = await HP.status().catch(() => ({})); if (!h.available) await HP.open(); else { await HP.request(); setTimeout(fill, 800); } }
@@ -338,15 +341,16 @@
           const r = NN.azureTts ? await NN.azureTts({ text: 'Assalomu alaykum, ser. Men Jarvisman.' }) : { error: 'yo\'q' };
           $('phAzSt').textContent = r.mp3 ? '✓ Microsoft ovozi ishlayapti' : '✕ ' + (r.error === 'no_key' ? 'Kalit kiritilmagan' : r.error);
           if (r.mp3) { localStorage.setItem('jarvis_tts_src', 'azure'); markSrc(); try { speak('Assalomu alaykum, ser. Men Jarvisman. Endi shu ovozda gaplashaman.', { force: true }); } catch (e) {} } }
-        if (k === 'rh' && UZ) await UZ.open({ which: 'store' });
-        if (k === 'rhopen' && UZ) await UZ.open({ which: 'rhvoice' });
+        if (k === 'rh') await rhInstall();
+        if (k === 'rhopen' && UZ) { const st = await UZ.status().catch(() => ({})); if (st && st.rhvoice) await UZ.open({ which: 'rhvoice' }); else await rhInstall(); }
         if (k === 'rhre') await rhCheck(true);
         if (k === 'vtest') { try { speak("Assalomu alaykum, ser. Bugun ob'yektga soat to'qqizda boramiz. Hujjatlar tayyor, o'lchov natijalari jadvalga kiritildi.", { force: true }); } catch (e) {} }
+        const sl = e.target.closest('[data-sil]'); if (sl) { if (sl.dataset.sil === '0') localStorage.removeItem('jarvis_sil'); else localStorage.setItem('jarvis_sil', sl.dataset.sil); markSrc(); toast(sl.textContent.trim() + ' tinglash tanlandi', 'OVOZ'); }
         const sx = e.target.closest('[data-stt]'); if (sx) { localStorage.setItem('jarvis_stt_mode', sx.dataset.stt); markSrc(); }
         if (e.target.closest('[data-fix]')) { localStorage.setItem('jarvis_stt_fix', localStorage.getItem('jarvis_stt_fix') === '0' ? '1' : '0'); markSrc(); }
         const sv = e.target.closest('[data-src]'); if (sv) { localStorage.setItem('jarvis_tts_src', sv.dataset.src); markSrc(); }
         const vv = e.target.closest('[data-vv]'); if (vv && NN.azureCfg) { await NN.azureCfg({ voice: vv.dataset.vv }); markSrc(); try { speak(vv.dataset.vv.includes('Sardor') ? 'Men Sardorman.' : 'Men Madinaman.', { force: true }); } catch (e) {} }
-      });
+      }
       const vb = $('phBoost'), vm = $('phVmin');
       vb.oninput = () => { localStorage.setItem('jarvis_vboost', (vb.value / 100).toFixed(2)); $('phVb').textContent = vb.value + '%'; };
       vb.onchange = () => { try { speak('Ovoz kuchi shu darajada, ser.', { force: true }); } catch (e) {} };
@@ -359,13 +363,21 @@
     await fill(); markSrc(); rhCheck(false);
     async function markSrc() { if (localStorage.getItem('jarvis_tts_src') === 'gemini') localStorage.setItem('jarvis_tts_src', 'auto');
       const sm = window.jvSttMode ? jvSttMode() : 'tez', fx = localStorage.getItem('jarvis_stt_fix') !== '0';
-      document.querySelectorAll('#phStt [data-stt]').forEach(b => b.className = b.dataset.stt === sm ? '' : 'g'); const fb = document.querySelector('#phStt [data-fix]'); if (fb) { fb.className = fx ? '' : 'g'; fb.textContent = '✎ Tahrirlovchi: ' + (fx ? 'yoqiq' : "o'chiq"); }
+      document.querySelectorAll('#phStt [data-stt]').forEach(b => b.className = b.dataset.stt === sm ? '' : 'g'); const sil = localStorage.getItem('jarvis_sil') || '0'; document.querySelectorAll('#phSil [data-sil]').forEach(b => b.className = b.dataset.sil === sil ? '' : 'g'); const fb = document.querySelector('#phStt [data-fix]'); if (fb) { fb.className = fx ? '' : 'g'; fb.textContent = '✎ Tahrirlovchi: ' + (fx ? 'yoqiq' : "o'chiq"); }
       const ss = $('phSttSt'); if (ss) ss.textContent = sm === 'aniq' && !window.__gemOk ? "⚠ «Aniq» uchun ⚙ Modellar oynasida bepul Gemini kaliti kerak — hozircha telefonning o'zi ishlatiladi." : '';
       const cur = localStorage.getItem('jarvis_tts_src') || 'auto'; document.querySelectorAll('#phSrc [data-src]').forEach(b => b.className = b.dataset.src === cur ? '' : 'g');
       let az = {}; try { az = NN.azureCfg ? await NN.azureCfg() : {}; } catch (e) {}
       document.querySelectorAll('#phSet [data-vv]').forEach(b => b.className = b.dataset.vv === az.voice ? '' : 'g');
       if (az.region) $('phAzReg').placeholder = 'Mintaqa: ' + az.region; $('phAzKey').placeholder = az.has ? 'Kalit saqlangan ' + az.keyTail + ' (almashtirish uchun yangisini yozing)' : 'Azure Speech kaliti (KEY 1)';
       if (az.has && !$('phAzSt').textContent) $('phAzSt').textContent = '✓ Microsoft kaliti saqlangan'; }
+    const RH_APK = 'https://f-droid.org/repo/com.github.olga_yakovleva.rhvoice.android_118050.apk';
+    async function rhInstall() { const st = $('phRhSt'); if (!UZ) { toast('Faqat telefon ilovasida', 'OVOZ'); return; }
+      if (!UZ.installApk) { await UZ.open({ which: 'store' }); return; }
+      if (!rhInstall.l) { rhInstall.l = 1; UZ.addListener('dl', d => { if (d.name && d.name !== 'RHVoice.apk') return; const s2 = $('phRhSt'); if (!s2) return;
+          s2.textContent = d.error ? '✕ ' + d.error + ' — «O\'rnatish»ni qayta bosing' : d.done ? '✓ Yuklandi — ochilgan oynada «O\'rnatish»ni bosing, so\'ng RHVoice ichida O\'zbek ovozini yuklang' : '⏳ Yuklanmoqda: ' + (d.p >= 0 ? d.p + '%' : (d.mb || 0) + ' MB');
+          if (d.done) setTimeout(() => rhCheck(true), 20000); }); }
+      st.textContent = '⏳ Yuklash boshlandi (bildirishnomada ham ko\'rinadi)…'; toast('RHVoice yuklanmoqda — tugagach o\'rnatish oynasi o\'zi ochiladi', 'OVOZ');
+      const r = await UZ.installApk({ url: RH_APK, name: 'RHVoice.apk', title: "RHVoice — o'zbek ovozi" }); if (r && r.error) { st.textContent = '✕ ' + r.error; await UZ.open({ which: 'store' }); } }
     async function rhCheck(reload) { if (!UZ) { $('phRhSt').textContent = 'Faqat telefon ilovasida'; return; }
       let st = null; try { st = reload && window.jvUzStatus ? await window.jvUzStatus() : await UZ.status(); } catch (e) {}
       $('phRhSt').innerHTML = !st ? 'tekshirib bo\'lmadi' : st.uz ? '✓ O\'zbekcha ovoz tayyor (' + (st.voices && st.voices.length ? st.voices.join(', ') : 'uz') + ')' : st.rhvoice ? (st.uzNeedsData ? 'RHVoice o\'rnatilgan — ichidan <b>O\'zbek</b> ovozini yuklab oling' : 'RHVoice o\'rnatilgan, lekin o\'zbek ovozi yo\'q — RHVoice\'ni ochib o\'zbek ovozini yuklang') : 'O\'rnatilmagan'; }

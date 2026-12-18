@@ -33,7 +33,10 @@ float a=(f*0.95+0.05+sc*0.06)*(1.0+s*1.4);
 gl_FragColor=vec4(mix(c,vec3(1.0),f*0.35+s*0.25),a);}`;
 function holoMat(col){return new THREE.ShaderMaterial({uniforms:{c:{value:new THREE.Color(col).lerp(new THREE.Color(0x5fe8ff),.35)},t:{value:0},s:{value:0}},vertexShader:HVS,fragmentShader:HFS,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,clipping:true})}
 function xrayMat(col){return new THREE.MeshStandardMaterial({color:col,transparent:true,opacity:.2,depthWrite:false,roughness:.3,metalness:0,side:THREE.DoubleSide,emissive:new THREE.Color(col).multiplyScalar(.15)})}
-const std=(col,o={})=>new THREE.MeshStandardMaterial(Object.assign({color:col,roughness:.55,metalness:.1},o));
+const std=(col,o={})=>{const org=o.org!=null?o.org:!!(o.map&&o.map.userData&&o.map.userData.org);delete o.org;
+  if(org){if(!o.bumpMap&&o.map){o.bumpMap=o.map;if(o.bumpScale==null)o.bumpScale=2.2}
+    return new THREE.MeshPhysicalMaterial(Object.assign({color:col,roughness:.5,metalness:0,clearcoat:.45,clearcoatRoughness:.32,sheen:.45,sheenRoughness:.55,sheenColor:new THREE.Color(0xffd6c8),specularIntensity:.7},o))}
+  return new THREE.MeshStandardMaterial(Object.assign({color:col,roughness:.55,metalness:.1},o))};
 function canvasTex(w,h,draw,rep){const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');draw(g,w,h);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;if(rep)t.repeat.set(rep[0],rep[1]);t.anisotropy=4;return t}
 function rnd(seed){let s=seed||1;return()=>{s=(s*16807)%2147483647;return(s-1)/2147483646}}
 
@@ -303,7 +306,7 @@ async function mFile(file){const ext=(file.name.split('.').pop()||'').toLowerCas
 
 /* ============ TANA QATLAMLARI (foydalanuvchi infografikalari asosida) ============ */
 const TX={};
-function txc(key,w,h,draw,rep){return TX[key]||(TX[key]=canvasTex(w,h,draw,rep))}
+function txc(key,w,h,draw,rep){if(TX[key])return TX[key];const t=canvasTex(w*2,h*2,(g)=>{g.scale(2,2);draw(g,w,h)},rep);t.anisotropy=8;t.userData.org=true;return TX[key]=t}
 function speck(g,w,h,cols,n,r0,r1,R){for(let i=0;i<n;i++){g.fillStyle=cols[Math.floor(R()*cols.length)];g.beginPath();g.arc(R()*w,R()*h,r0+R()*(r1-r0),0,Math.PI*2);g.fill()}}
 const BT={
  skin:()=>txc('skin',256,256,(g,w,h)=>{const R=rnd(2);g.fillStyle='#d9a184';g.fillRect(0,0,w,h);speck(g,w,h,['rgba(160,95,70,.25)','rgba(240,190,160,.3)','rgba(190,120,95,.2)'],2600,.5,1.6,R)},[3,3]),
@@ -453,23 +456,27 @@ function mTooth(){const M=newModel('tish',"Tish · tuzilishi");M.exK=1;
   M.defaults={style:'real',cut:'chorak',proc:false,ex:0};M.note="Kattalarda 32 ta doimiy tish, bolalarda 20 ta sut tishi.";return M}
 function mArtery(){const M=newModel('arteriya',"Arteriya · sog'lom va aterosklerozli");M.exK=1;
   const wall=(inner,narrow)=>{const pts=[];const N=40;for(let i=0;i<=N;i++){const y=-1.6+i/N*3.2;pts.push(new THREE.Vector2(.5,y))}for(let i=N;i>=0;i--){const y=-1.6+i/N*3.2;pts.push(new THREE.Vector2(inner,y))}return new THREE.LatheGeometry(pts,64,0,Math.PI)};
-  const wm=std(0xc85a5a,{roughness:.45,side:THREE.DoubleSide}),inm=std(0xe8a0a0,{roughness:.35});
-  const mk=(x,ath)=>{const g=new THREE.Group();const w=new THREE.Mesh(wall(.38),wm);g.add(w);if(ath){const pts=[];for(let i=0;i<=40;i++){const y=-1.6+i/40*3.2;const k=Math.exp(-y*y*2.2);pts.push(new THREE.Vector2(.38-.27*k-.02,y))}pts.push(new THREE.Vector2(.38,1.6));pts.push(new THREE.Vector2(.38,-1.6));const pl=new THREE.Mesh(new THREE.LatheGeometry(pts,64,0,Math.PI),std(0xffffff,{map:BT.fat(),roughness:.7,side:THREE.DoubleSide}));g.add(pl)}g.rotation.y=Math.PI/2;g.position.x=x;return g};
+  const wm=std(0xc85a5a,{org:true,map:BT.muscle(),bumpScale:1.2,roughness:.45,side:THREE.DoubleSide}),inm=std(0xe8a0a0,{roughness:.35});
+  const mk=(x,ath)=>{const g=new THREE.Group();const w=new THREE.Mesh(wall(.38),wm);g.add(w);if(ath){const pts=[];for(let i=0;i<=40;i++){const y=-1.6+i/40*3.2;const k=Math.exp(-y*y*2.2);pts.push(new THREE.Vector2(.38-.27*k-.02,y))}pts.push(new THREE.Vector2(.38,1.6));pts.push(new THREE.Vector2(.38,-1.6));const pl=new THREE.Mesh(new THREE.LatheGeometry(pts,96,0,Math.PI),std(0xffe9a8,{map:BT.fat(),roughness:.45,clearcoat:.8,clearcoatRoughness:.25,side:THREE.DoubleSide}));g.add(pl)}else{const ln=[];for(let i=0;i<=40;i++)ln.push(new THREE.Vector2(.375,-1.6+i/40*3.2));g.add(new THREE.Mesh(new THREE.LatheGeometry(ln,96,0,Math.PI),std(0xd96a70,{org:true,roughness:.22,clearcoat:1,clearcoatRoughness:.12,side:THREE.DoubleSide})))}g.rotation.y=Math.PI/2;g.position.x=x;return g};
   const h=mk(-.7,false),a=mk(.7,true);
   addPart(M,{k:'sog',n:"Sog'lom arteriya",col:0xc85a5a,obj:h,dir:V3(-.5,0,0),info:"Ichki yuzasi silliq, keng — qon (eritrotsitlar) erkin oqadi."});
   addPart(M,{k:'ater',n:"Ateroskleroz (blyashka bilan toraygan)",col:0xe0a43a,obj:a,dir:V3(.5,0,0),info:"Devorga yog' (xolesterin) blyashkasi yig'ilib, tomir torayadi — qon oqimi qiyinlashadi. Yurak va qon tomir kasalliklari xavfini oshiradi; tashxis va davolash uchun shifokorga murojaat qiling."});
-  const R=rnd(81);const geo=new THREE.TorusGeometry(.055,.03,8,16);const cells=[];for(const [x,n] of[[-.7,26],[.7,26]]){const inst=new THREE.InstancedMesh(geo,std(0xc41d24,{roughness:.35}),n);M.group.add(inst);for(let i=0;i<n;i++)cells.push({inst,i,x,y:-1.6+R()*3.2,a:R()*6,b:R()*6,r:R()*.22,ath:x>0})}
+  const R=rnd(81);const geo=new THREE.TorusGeometry(.052,.032,12,24);const cells=[];for(const [x,n] of[[-.7,26],[.7,26]]){const inst=new THREE.InstancedMesh(geo,std(0xc41d24,{org:true,roughness:.3,clearcoat:.9,clearcoatRoughness:.2,sheen:.6,sheenColor:new THREE.Color(0xff6a6a)}),n);M.group.add(inst);for(let i=0;i<n;i++)cells.push({inst,i,x,y:-1.6+R()*3.2,a:R()*6,b:R()*6,r:R()*.22,ath:x>0})}
   const d=new THREE.Object3D();M.tick=(t,dt)=>{if(!X.proc)return;for(const c of cells){const k=c.ath?Math.exp(-c.y*c.y*2.2):0;const sp=c.ath?(.25+.5*k):.45;c.y+=dt*sp;if(c.y>1.6)c.y=-1.6;const rr=c.r*(1-k*.8);d.position.set(c.x+Math.cos(c.a)*rr*.5,c.y,-.05-Math.abs(Math.sin(c.a))*rr);d.rotation.set(c.a+t*.6,c.b,0);d.updateMatrix();c.inst.setMatrixAt(c.i,d.matrix)}cells.forEach(c=>c.inst.instanceMatrix.needsUpdate=true)};
   M.defaults={style:'real',cut:'yoq',proc:true};return M}
 
+const CATS=[['tana','🧍','Inson tanasi'],['bio','🧬','Biologiya'],['tabiat','🌍','Yer va tabiat'],['muh','⚡','Muhandislik va qurilish'],['fayl','📂',"O'z faylim"]];
+const MCAT={yurak:'tana',koz:'tana',quloq:'tana',tish:'tana',bosh:'tana',opka:'tana',qol:'tana',oyoq:'tana',tirnoq:'tana',arteriya:'tana',hujayra:'bio',yer:'tabiat',trafo:'muh',yol:'muh',fayl:'fayl'};
 const MODELS=[['yurak','🫀','Yurak',mHeart],['koz','👁','Ko\'z',mEye],['quloq','👂','Quloq',mEar],['tish','🦷','Tish',mTooth],['bosh','🧠','Bosh qatlamlari',mHead],['opka','🫁','O\'pka qatlamlari',mLung],['qol','💪','Qo\'l qatlamlari',()=>limbModel('qol')],['oyoq','🦶','Oyoq qatlamlari',()=>limbModel('oyoq')],['tirnoq','💅','Tirnoq qatlamlari',mNail],['arteriya','🩸','Arteriya',mArtery],['trafo','⚡','Transformator',mTrafo],['yer','🌍',"Yer qatlamlari",mEarth],['hujayra','🦠','Hujayra',mCell],['yol','🛣',"Yo'l to'shamasi",mRoad],['fayl','📂',"O'z faylim",null]];
 
+function showCat(c){document.querySelectorAll('#xCats [data-xcat]').forEach(b=>b.classList.toggle('on',b.dataset.xcat===c));document.querySelectorAll('#xModels [data-mdl]').forEach(b=>{b.hidden=b.dataset.c!==c})}
 /* ---------------- sahna ---------------- */
 function build(){if($('nfX'))return;
   const el=document.createElement('div');el.id='nfX';el.className='nfFull xLab';
   el.innerHTML=`<div class="vTop"><div class="vT"><span class="eye"></span><div><b>3D LABORATORIYA</b><small>Aylantiring · qisib kattalashtiring · qismni bosing</small></div></div>
     <div class="vBtns"><button data-x2="style" id="xSty">◈ Haqiqiy</button><button data-x2="lbl" id="xLblB">🏷 Yorliq</button><button data-x2="proc" id="xProcB" class="on">▶ Jarayon</button><button data-x2="spin" id="xSpinB">⟳ Avto</button><button data-x2="home">⌂ Boshiga</button><button data-x2="x" class="x">✕</button></div></div>
-  <div class="xModels" id="xModels">${MODELS.map(([k,i,n])=>`<button data-mdl="${k}"><i>${i}</i>${E(n)}</button>`).join('')}</div>
+  <div class="xCats" id="xCats">${CATS.map(([k,i,n])=>`<button data-xcat="${k}"><i>${i}</i>${E(n)}</button>`).join('')}</div>
+  <div class="xModels" id="xModels">${MODELS.map(([k,i,n])=>`<button data-mdl="${k}" data-c="${MCAT[k]}"><i>${i}</i>${E(n)}</button>`).join('')}</div>
   <div class="xMain">
     <div class="xStage" id="xStage"><div id="xCv"></div><div id="xLbl"></div><div class="xTitle"><b id="xTit">—</b><small id="xBpm"></small></div><div class="xLoad" id="xLoad" hidden><span></span>Yuklanmoqda…</div>
       <div class="xDock">
@@ -488,7 +495,11 @@ function build(){if($('nfX'))return;
   const host=$('xCv');const r=new THREE.WebGLRenderer({antialias:true,alpha:true});r.setPixelRatio(Math.min(MOB()?1.6:2,devicePixelRatio||1));r.localClippingEnabled=true;r.outputColorSpace=THREE.SRGBColorSpace;r.toneMapping=THREE.ACESFilmicToneMapping;r.toneMappingExposure=1.05;host.appendChild(r.domElement);
   const sc=new THREE.Scene(),cam=new THREE.PerspectiveCamera(38,1,.01,100);cam.position.set(1.6,1.0,3.2);
   const ctl=new OrbitControls(cam,r.domElement);ctl.enableDamping=true;ctl.dampingFactor=.08;ctl.minDistance=.15;ctl.maxDistance=12;ctl.autoRotateSpeed=1.2;ctl.screenSpacePanning=true;
-  sc.add(new THREE.HemisphereLight(0xdff3ff,0x1b2230,1.0),new THREE.AmbientLight(0xffffff,.35));const d1=new THREE.DirectionalLight(0xffffff,2.3);d1.position.set(2,3,3);const d2=new THREE.DirectionalLight(0x8fdcff,.8);d2.position.set(-3,1,-2);const d3=new THREE.DirectionalLight(0xfff0e0,.7);d3.position.set(-1,-2,2);sc.add(d1,d2,d3);
+  try{const pm=new THREE.PMREMGenerator(r);const es=new THREE.Scene();es.add(new THREE.Mesh(new THREE.SphereGeometry(10,32,16),new THREE.MeshBasicMaterial({side:THREE.BackSide,color:0x1c2a36})));
+    const panel=(c,i,p,w,h)=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({color:new THREE.Color(c).multiplyScalar(i),side:THREE.DoubleSide}));m.position.copy(p);m.lookAt(0,0,0);es.add(m)};
+    panel(0xffffff,5,V3(0,7,2),7,3);panel(0xfff0de,3.2,V3(6,2.5,4),3,5);panel(0xbfe4ff,2.4,V3(-6,1.5,-3),3,5);panel(0xffffff,1.4,V3(0,-5,4),7,2);panel(0xffe2c8,1.6,V3(-3,2,6),2,3);
+    sc.environment=pm.fromScene(es,.035).texture;sc.environmentIntensity=.75;pm.dispose()}catch(e){}
+  sc.add(new THREE.HemisphereLight(0xdff3ff,0x1b2230,.7),new THREE.AmbientLight(0xffffff,.18));const d1=new THREE.DirectionalLight(0xffffff,2.1);d1.position.set(2,3,3);const d2=new THREE.DirectionalLight(0x8fdcff,.8);d2.position.set(-3,1,-2);const d3=new THREE.DirectionalLight(0xfff0e0,.7);d3.position.set(-1,-2,2);sc.add(d1,d2,d3);
   // gologramma tagligi (pedestal)
   const ped=new THREE.Group();const pm=(o)=>new THREE.MeshBasicMaterial({color:0x37e6ff,transparent:true,opacity:o,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide});
   [[.95,1.0,.5],[1.08,1.1,.25],[.55,.58,.35],[1.2,1.21,.15]].forEach(([a,b,o])=>{const m=new THREE.Mesh(new THREE.RingGeometry(a,b,96),pm(o));m.rotation.x=-Math.PI/2;ped.add(m)});
@@ -513,10 +524,10 @@ async function load(fn){const L=$('xLoad');L.hidden=false;X.loading++;
     const box=new THREE.Box3().setFromObject(M.group),sz=box.getSize(new THREE.Vector3()),c=box.getCenter(new THREE.Vector3());M.size=Math.max(sz.x,sz.y,sz.z);
     const k=1.8/M.size;M.group.scale.setScalar(k);M.group.position.copy(c).multiplyScalar(-k);M.scale=k;M.rad=sz.length()*k/2*.92;$('xBpm').textContent='';
     M.parts.forEach(P=>{if(!P.dir){const d=P.base.clone().sub(c);P.dir=d.length()<1e-3?V3(0,1,0):d.normalize().multiplyScalar(M.size*.3)}});
-    X.sc.add(M.group);X.ped.position.y=-.9*sz.y/M.size-.05;
+    X.sc.add(M.group);X.ped.position.y=-.9*sz.y/M.size-.05;if(!X.shadow){const t=canvasTex(256,256,(g,w,h)=>{const r=g.createRadialGradient(w/2,h/2,0,w/2,h/2,w/2);r.addColorStop(0,'rgba(0,0,0,.65)');r.addColorStop(.55,'rgba(0,0,0,.28)');r.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=r;g.fillRect(0,0,w,h)});t.colorSpace=THREE.NoColorSpace;X.shadow=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:t,transparent:true,depthWrite:false}));X.shadow.rotation.x=-Math.PI/2;X.shadow.renderOrder=-1;X.sc.add(X.shadow)}X.shadow.position.y=X.ped.position.y+.012;X.shadow.scale.setScalar(Math.max(1.6,2.2*Math.max(sz.x,sz.z)/M.size));
     home(true);X.ex=0;X.exT=null;$('xEx').value=0;const df=M.defaults||{};X.style=df.style||'real';X.proc=df.proc!==false;$('xProcB').classList.toggle('on',X.proc);if(df.ex)X.exT=df.ex;
     applyStyle();setCut(df.cut||'yoq');placeParts();renderParts();info();if(df.ex){const pos=V3(1.55,.85,3.0).normalize().multiplyScalar(fitDist()*(1+(M.exFit||.55)*df.ex));flyCam(V3(0,0,0),pos,0)}$('xTit').textContent=M.title;$('xNote').textContent=M.note||'';
-    document.querySelectorAll('#xModels [data-mdl]').forEach(b=>b.classList.toggle('on',b.dataset.mdl===M.key));
+    document.querySelectorAll('#xModels [data-mdl]').forEach(b=>b.classList.toggle('on',b.dataset.mdl===M.key));showCat(MCAT[M.key]||'tana');
     buildLabels()}
   catch(er){console.warn(er);try{showToast('3D: '+(er.message||er))}catch(e){}}
   finally{X.loading--;if(!X.loading)L.hidden=true}}
@@ -563,6 +574,7 @@ function flyCam(tgt,pos,dur){if(!dur){X.ctl.target.copy(tgt);X.cam.position.copy
 
 /* ---------------- tugmalar ---------------- */
 function onClick(e){const t=e.target;const M=X.M;
+  const xc=t.closest('[data-xcat]');if(xc){const c=xc.dataset.xcat;if(c==='fayl'){$('xFile').click();return}showCat(c);const first=MODELS.find(m=>MCAT[m[0]]===c);if(first&&(!X.M||MCAT[X.M.key]!==c))load(first[3]);return}
   const md=t.closest('[data-mdl]');if(md){const k=md.dataset.mdl;if(k==='fayl'){$('xFile').click();return}const m=MODELS.find(x=>x[0]===k);if(m)load(m[3]);return}
   const ct=t.closest('[data-cut]');if(ct){setCut(ct.dataset.cut);return}
   const ey=t.closest('[data-eye]');if(ey&&M){e.stopPropagation();const P=M.parts[+ey.dataset.eye];setHidden(P,!P.hidden);return}
@@ -600,6 +612,7 @@ function loop(ts){if(!X.on)return;X.raf=requestAnimationFrame(loop);const dt=Mat
 
 /* ---------------- ochish / yopish ---------------- */
 async function open(o){o=o||{};build();$('nfX').classList.add('on');X.on=true;size();cancelAnimationFrame(X.raf);last=performance.now();X.raf=requestAnimationFrame(loop);
+  if(o.cat&&!o.model){const f=MODELS.find(m=>MCAT[m[0]]===o.cat&&m[3]);if(f)o.model=f[0]}
   const key=o.model&&(MODELS.find(m=>m[0]===o.model||m[2].toLowerCase().startsWith(String(o.model).toLowerCase().slice(0,4)))||[])[0];
   if(key&&key!=='fayl'&&(!X.M||X.M.key!==key))await load(MODELS.find(m=>m[0]===key)[3]);else if(!X.M)await load(mHeart);
   if(o.cut)setCut(o.cut);if(o.explode)X.exT=1;if(o.style&&['real','holo','xray'].includes(o.style)){X.style=o.style;applyStyle()}

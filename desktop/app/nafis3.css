@@ -270,3 +270,7 @@ button.dng{border-color:rgba(255,93,115,.5)!important;color:#ffb3be}
 .bSym textarea{width:100%;min-height:64px;resize:vertical;background:rgba(0,0,0,.35);border:1px solid rgba(139,233,255,.25);border-radius:10px;color:#fff;padding:8px 10px;font:500 14px Rajdhani,sans-serif;outline:none;box-sizing:border-box}
 .bSym .chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
 .bSym .chips button{background:rgba(255,255,255,.05);border:1px solid rgba(139,233,255,.22);color:#d9f4ff;border-radius:16px;padding:5px 10px;font:600 12.5px Rajdhani;cursor:pointer}
+/* Tana atlasi → qatlamli 3D modellar */
+.bLay{display:flex;flex-wrap:wrap;gap:6px}
+.bLay button{display:flex;align-items:center;gap:5px;background:rgba(255,255,255,.05);border:1px solid rgba(139,233,255,.25);color:#dff6ff;border-radius:999px;padding:5px 11px;font:600 13px Rajdhani,sans-serif;cursor:pointer}
+.bLay button i{font-style:normal;font-size:15px}.bLay button:hover{border-color:var(--nf,#3fd2ff);background:rgba(63,210,255,.15)}

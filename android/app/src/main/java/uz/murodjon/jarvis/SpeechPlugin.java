@@ -40,7 +40,7 @@ public class SpeechPlugin extends Plugin {
     @PluginMethod
     public void start(PluginCall call) {
         lang = call.getString("lang", "uz-UZ");
-        final int silence = call.getInt("silenceMs", 900);
+        final int silence = call.getInt("silenceMs", 1400);
         if (ContextCompat.checkSelfPermission(getContext(), Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { call.reject("not_granted"); return; }
         if (!SpeechRecognizer.isRecognitionAvailable(getContext())) { call.reject("unavailable"); return; }
         main.post(() -> {

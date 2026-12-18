@@ -184,8 +184,8 @@ public class WakeService extends Service implements RecognitionListener {
                 it.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
                 it.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "uz-UZ");
                 it.putExtra(android.speech.RecognizerIntent.EXTRA_MAX_RESULTS, 1);
-                it.putExtra(android.speech.RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1300L);
-                it.putExtra(android.speech.RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1300L);
+                it.putExtra(android.speech.RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1600L);
+                it.putExtra(android.speech.RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1400L);
                 cmdRec.setRecognitionListener(new android.speech.RecognitionListener() {
                     @Override public void onReadyForSpeech(android.os.Bundle b) {}
                     @Override public void onBeginningOfSpeech() {}

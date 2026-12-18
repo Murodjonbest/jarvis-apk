@@ -128,6 +128,44 @@ public class UzTtsPlugin extends Plugin {
         }
     }
 
+    /** APK'ni (RHVoice, Jarvis yangilanishi) fonda yuklab, tugagach o'rnatish oynasini ochadi. Jarayon: "dl" hodisasi. */
+    @PluginMethod
+    public void installApk(PluginCall call) {
+        final String url = call.getString("url"); final String name = call.getString("name", "app.apk"); final String title = call.getString("title", "Yuklanmoqda");
+        if (url == null) { call.resolve(new JSObject().put("error", "url yo'q")); return; }
+        try {
+            final android.content.Context ctx = getContext();
+            java.io.File old = new java.io.File(ctx.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS), name); if (old.exists()) old.delete();
+            final android.app.DownloadManager dm = (android.app.DownloadManager) ctx.getSystemService(android.content.Context.DOWNLOAD_SERVICE);
+            android.app.DownloadManager.Request r = new android.app.DownloadManager.Request(Uri.parse(url)).setTitle(title).setDescription("Jarvis yuklamoqda")
+                .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED).setMimeType("application/vnd.android.package-archive")
+                .setAllowedOverMetered(true).setAllowedOverRoaming(true);
+            r.setDestinationInExternalFilesDir(ctx, android.os.Environment.DIRECTORY_DOWNLOADS, name);
+            final long id = dm.enqueue(r);
+            final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+            h.post(new Runnable() { int ticks = 0; public void run() {
+                ticks++; android.database.Cursor c = null;
+                try { c = dm.query(new android.app.DownloadManager.Query().setFilterById(id));
+                    if (c == null || !c.moveToFirst()) { notifyListeners("dl", new JSObject().put("name", name).put("error", "bekor qilindi")); return; }
+                    int st = c.getInt(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_STATUS));
+                    long got = c.getLong(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)), tot = c.getLong(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_TOTAL_SIZE_BYTES));
+                    if (st == android.app.DownloadManager.STATUS_SUCCESSFUL) { notifyListeners("dl", new JSObject().put("name", name).put("done", true).put("p", 100)); openInstaller(new java.io.File(ctx.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS), name)); return; }
+                    if (st == android.app.DownloadManager.STATUS_FAILED) { notifyListeners("dl", new JSObject().put("name", name).put("error", "yuklab bo'lmadi (kod " + c.getInt(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_REASON)) + ")")); return; }
+                    notifyListeners("dl", new JSObject().put("name", name).put("p", tot > 0 ? (int) (got * 100 / tot) : -1).put("mb", Math.round(got / 104857.6) / 10.0));
+                } catch (Exception e) { notifyListeners("dl", new JSObject().put("name", name).put("error", e.getMessage())); return; } finally { if (c != null) c.close(); }
+                if (ticks < 2400) h.postDelayed(this, 700);
+            } });
+            call.resolve(new JSObject().put("ok", true));
+        } catch (Exception e) { call.resolve(new JSObject().put("error", e.getMessage())); }
+    }
+
+    private void openInstaller(java.io.File f) {
+        try { Uri u = androidx.core.content.FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", f);
+            Intent i = new Intent(Intent.ACTION_VIEW); i.setDataAndType(u, "application/vnd.android.package-archive");
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK); getContext().startActivity(i);
+        } catch (Exception e) { notifyListeners("dl", new JSObject().put("error", "o'rnatish oynasi ochilmadi: " + e.getMessage())); }
+    }
+
     /** RHVoice yangi o'rnatilgan bo'lsa, dvigatelni qayta ulaymiz. */
     @PluginMethod
     public void reload(PluginCall call) {

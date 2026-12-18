@@ -99,7 +99,7 @@
       async start(){if(on)return;
         const offline=!navigator.onLine||Date.now()-(window.__sttNetFail||0)<300000;
         if((sttMode()!=='aniq'||offline)&&await canNat()){hook();mode='nat';want=true;on=true;
-          try{await SP.start({lang:lang(),silenceMs:800});try{N.wakeBusy&&N.wakeBusy(true)}catch(e){}emit('state',{state:'listening'});emit('partial',{text:''});return}
+          try{await SP.start({lang:lang(),silenceMs:+(localStorage.getItem('jarvis_sil')||1400)});try{N.wakeBusy&&N.wakeBusy(true)}catch(e){}emit('state',{state:'listening'});emit('partial',{text:''});return}
           catch(e){on=false;want=false;if(/not_granted/.test(String(e&&e.message||e))){natOk=null;try{await navigator.mediaDevices.getUserMedia({audio:true}).then(s=>s.getTracks().forEach(t=>t.stop()))}catch(er){throw err('not_granted','Mikrofonga ruxsat yo\'q')}return api.start()}natOk=false}}
         mode='rec';on=true;try{await rec.start()}catch(e){on=false;throw e}},
       async netSwitch(){if(!on||mode!=='rec')return;try{await rec.stop()}catch(e){}on=false;try{await api.start()}catch(e){}},
@@ -113,6 +113,8 @@
     const L={partial:[],final:[],state:[]};let st='idle',stream=null,ctx=null,proc=null,src=null,raf=0,speaking=false,silentSince=0,speechStart=0,lastFinal=0,noise=0.006,startedAt=0,busy=Promise.resolve();
     let SR=48000,pre=[],preLen=0,seg=[],segLen=0,voiced=0;
     const PRE_S=0.6,SIL_MS=800,MAX_S=45,MIN_VOICED_S=0.45;
+    // gapni o'rtasidan kesmaslik: qisqa boshlangan gapda (o'ylab gapirish) ko'proq kutamiz, uzun gapdan keyin tez javob beramiz. Sozlama: jarvis_sil (ms)
+    const silMs=()=>{const u=+(localStorage.getItem('jarvis_sil')||0);if(u>=500&&u<=3000)return u;const v=voiced/SR;return v<1.2?1500:v<4?1250:1050};
     const emit=(k,v)=>L[k].forEach(f=>{try{f(v)}catch(e){}});
     const setState=(s,reason)=>{st=s;emit('state',{state:s,reason})};
     function showErr(m){try{if(typeof showToast==='function')showToast(m,'MIKROFON')}catch(e){}}
@@ -142,7 +144,7 @@
     function onAudio(x){const f=new Float32Array(x);let s=0;for(let i=0;i<f.length;i++)s+=f[i]*f[i];const rms=Math.sqrt(s/f.length);const now=Date.now();
       if(!speaking)noise=Math.min(0.05,noise*0.95+rms*0.05);const thr=Math.max(0.006,noise*2.2),loud=rms>thr;
       if(speaking){seg.push(f);segLen+=f.length;if(loud){voiced+=f.length;silentSince=0}else if(!silentSince)silentSince=now;
-        if((silentSince&&now-silentSince>SIL_MS)||segLen>MAX_S*SR)cut()}
+        if((silentSince&&now-silentSince>silMs())||segLen>MAX_S*SR)cut()}
       else{pre.push(f);preLen+=f.length;while(preLen-pre[0].length>PRE_S*SR){preLen-=pre[0].length;pre.shift()}
         if(loud){speaking=true;speechStart=now;seg=pre;segLen=preLen;voiced=f.length;pre=[];preLen=0;silentSince=0;emit('partial',{text:'🎙 eshityapman…'})}}}
     function watch(){const now=Date.now();const wake=(typeof W!=='undefined'&&W&&W.on);

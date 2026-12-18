@@ -42,6 +42,7 @@ const TILES=[
  ['atom','Elementlar','Mendeleyev jadvali',()=>{closeL();window.nafisLab&&window.nafisLab.elements()}],
  ['cube','3D Laboratoriya','Sochish, kesim, ichki tuzilish',()=>{closeL();window.nafisHolo&&window.nafisHolo.open()}],
  ['globe','Koinot va Yer','Quyosh tizimi, Yer ichi, orbitalar',()=>{closeL();window.nafisCosmos&&window.nafisCosmos.open()}],
+ ['grid','Mening dasturlarim',"O'QI, Kitob, Dalolatnoma, Zukko…",()=>{closeL();window.nafisApps&&window.nafisApps.open()}],
  ['doc','Bilim olami','Koinot, tana, texnologiya',()=>{closeL();window.nafisBilim&&window.nafisBilim.open()}],
  ['chat','Suhbat','Yozing yoki gapiring',()=>{closeL();$('inp')&&$('inp').focus()}],
  ['sun','Brifing','Kunlik hisobot',()=>{closeL();window.morningBrief&&window.morningBrief()}],
