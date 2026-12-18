@@ -73,7 +73,7 @@ function ringSvg(){const s=$('oRing');let h='';
 
 function tex(url){return O.tex[url]||(O.tex[url]=new THREE.TextureLoader().load(url,t=>{t.colorSpace=THREE.SRGBColorSpace}))}
 function init3d(){
-  const host=$('oCv');const r=new THREE.WebGLRenderer({antialias:true,alpha:true});r.setPixelRatio(Math.min(2,window.devicePixelRatio||1));host.appendChild(r.domElement);O.r=r;
+  const host=$('oCv');const MOB=matchMedia('(pointer:coarse)').matches||innerWidth<760;const r=new THREE.WebGLRenderer({antialias:true,alpha:true,powerPreference:'high-performance'});r.setPixelRatio(Math.min(MOB?1.4:2,window.devicePixelRatio||1));host.appendChild(r.domElement);O.r=r;
   const sc=new THREE.Scene();O.scene=sc;const cam=new THREE.PerspectiveCamera(42,1,0.01,500);cam.position.set(0,0.6,3.4);O.cam=cam;
   const ctl=new OrbitControls(cam,r.domElement);ctl.enableDamping=true;ctl.dampingFactor=.07;ctl.minDistance=1.25;ctl.maxDistance=12;ctl.autoRotate=true;ctl.autoRotateSpeed=.45;ctl.rotateSpeed=.6;ctl.zoomSpeed=.9;O.ctl=ctl;
   const amb=new THREE.AmbientLight(0x6688aa,.55);sc.add(amb);const sun=new THREE.DirectionalLight(0xffffff,2.1);sun.position.set(5,2,4);sc.add(sun);O.sun=sun;O.amb=amb;
@@ -134,7 +134,7 @@ async function gpsShow(g,fly,panel){O.loc={lat:g.lat,lon:g.lon,name:'Siz shu yer
   $('oSrc').textContent='GPS · ±'+(g.acc>=1000?(g.acc/1000).toFixed(1)+' km':(g.acc||'?')+' m');
   if(fly)flyTo(g.lat,g.lon,innerWidth<innerHeight?1.7:1.45);
   if(panel)info(g.lat,g.lon,'📍 Siz shu yerdasiz');
-  try{const pn=await Promise.race([placeName(g.lat,g.lon,14),new Promise(r=>setTimeout(()=>r(null),7000))]);const nm=pn&&(pn.city||pn.district||pn.region);if(nm){O.loc.name=nm;$('oCity').textContent=nm;try{localStorage.setItem('jarvis_gps_place',JSON.stringify({name:nm,district:pn.district||'',region:pn.region||'',country:pn.country||'',t:Date.now()}))}catch(e){}}if(nm&&panel&&$('oPN')&&!$('oInfo').hidden)$('oPN').textContent='📍 '+nm+' — siz shu yerdasiz'}catch(e){}}
+  try{const pn=await Promise.race([placeName(g.lat,g.lon,14),new Promise(r=>setTimeout(()=>r(null),7000))]);let nm=pn&&(pn.city||pn.district||pn.region);if(nm&&(pn.cc==='UZ'||/uzbek|o.zbek|ўзбек|узбек/i.test(String(pn.country||''))))nm=nm.replace(/Kh/g,'X').replace(/kh/g,'x').replace(/^Khavast|^Xavast/,'Xovos');if(nm){O.loc.name=nm;$('oCity').textContent=nm;try{localStorage.setItem('jarvis_gps_place',JSON.stringify({name:nm,district:pn.district||'',region:pn.region||'',country:pn.country||'',t:Date.now()}))}catch(e){}}if(nm&&panel&&$('oPN')&&!$('oInfo').hidden)$('oPN').textContent='📍 '+nm+' — siz shu yerdasiz'}catch(e){}}
 async function myGps(fresh,panel){const c=gpsCached();if(c&&(panel||!O.me))gpsShow(c,true,panel);
   try{const g=await gpsGet(fresh);const moved=!c||!O.loc||!O.loc.gps||Math.hypot(g.lat-O.loc.lat,g.lon-O.loc.lon)>.0003;if(moved)await gpsShow(g,true,panel);gpsWatch();return g}
   catch(e){const P=window.__phoneP;
@@ -243,7 +243,7 @@ function setArc(id,p){const el=$(id);if(!el)return;const L=el.getTotalLength();e
 function loop(t){if(!O.on)return;O.raf=requestAnimationFrame(loop);
   O.ctl.update();if(O.clouds)O.clouds.rotation.y+=.00025;
   satTick();windTick();autoMap(t);
-  O.pins.forEach(p=>{const k=1+((t/900)%1)*1.6;p.ring.scale.set(k,k,k);p.ring.material.opacity=1-((t/900)%1)});
+  {const ps=Math.max(.1,Math.min(1,(O.cam.position.length()-1)/1.3));O.pins.forEach(p=>{const k=1+((t/900)%1)*1.6;p.ring.scale.set(k,k,k);p.ring.material.opacity=1-((t/900)%1);const b=p===O.me?.55:1;p.g.scale.setScalar(ps*b)})}
   if(O.mode==='material'&&O.mat.children[0]&&!O.ctl.autoRotate)O.mat.rotation.y+=0;
   O.r.render(O.scene,O.cam);
   // yorliqlar (2D)
@@ -334,7 +334,11 @@ function windTick(){const w=O.wind;if(!w||!w.on||!w.mesh)return;const pos=w.mesh
   w.mesh.geometry.attributes.position.needsUpdate=true;w.mesh.geometry.attributes.color.needsUpdate=true}
 
 /* ===================== 🔎 Yaqinlashtirganda xarita o'zi ochiladi ===================== */
-function autoMap(t){if(O.mode!=='earth'||O.mapLock||O.noAuto||((t|0)%12))return;const d=O.cam.position.length();if(d>1.42)return;
+function autoMap(t){if((t|0)%12)return;const d=O.cam.position.length();let c=$('oNear');
+  const show=O.mode==='earth'&&!O.noAuto&&!O.mapLock&&d<1.42;if(!show){if(c)c.hidden=true;return}
+  if(!c){c=document.createElement('button');c.id='oNear';c.textContent="🛰 Yaqin xarita";c.style.cssText='position:absolute;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 22px);z-index:22;background:linear-gradient(90deg,rgba(63,210,255,.35),rgba(169,139,255,.35));border:1px solid #3fd2ff;color:#fff;border-radius:999px;padding:9px 18px;white-space:nowrap;font:700 15px Rajdhani,sans-serif;box-shadow:0 6px 22px rgba(0,0,0,.5)';c.onclick=()=>{c.hidden=true;openNear()};$('nfO').appendChild(c)}
+  const inf=$('oInfo');c.style.bottom=inf&&!inf.hidden?(inf.offsetHeight+30)+'px':'calc(env(safe-area-inset-bottom) + 22px)';c.hidden=false}
+function openNear(){if(O.mapLock)return;
   O.mapLock=true;const ray=new THREE.Raycaster();ray.setFromCamera(new THREE.Vector2(0,0),O.cam);const hit=ray.intersectObject(O.globe)[0];
   if(!hit||!hit.uv){O.mapLock=false;return}const lon=hit.uv.x*360-180,lat=hit.uv.y*180-90;
   satMap(lat,lon,'aniqlanmoqda…');placeName(lat,lon,10).then(p=>{const tt=$('sTitle');if(tt)tt.textContent=p.full||p.name;if(O.lfP){O.lfP.name=p.name;O.lfP.full=p.full}});
@@ -357,7 +361,7 @@ function mini(host){const r=new THREE.WebGLRenderer({antialias:true,alpha:true})
     vertexShader:'varying vec3 n;void main(){n=normalize(normalMatrix*normal);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',fragmentShader:'uniform vec3 c;varying vec3 n;void main(){float i=pow(0.72-dot(n,vec3(0,0,1.0)),3.2);gl_FragColor=vec4(c,1.0)*i;}'}));sc.add(a);
   const ringM=new THREE.Mesh(new THREE.TorusGeometry(1.32,.004,8,160),new THREE.MeshBasicMaterial({color:0x3fd2ff,transparent:true,opacity:.5}));ringM.rotation.x=1.2;sc.add(ringM);
   let alive=true;const fit=()=>{const w=host.clientWidth||200;r.setSize(w,w,false);r.domElement.style.width=w+'px';r.domElement.style.height=w+'px'};fit();new ResizeObserver(fit).observe(host);
-  const loop=()=>{if(!alive)return;requestAnimationFrame(loop);if(document.hidden||!host.offsetParent)return;const m=(typeof S!=='undefined'&&S.mode)||'idle';
+  const loop=()=>{if(!alive)return;requestAnimationFrame(loop);if(document.hidden||!host.offsetParent||(window.__fullOn&&window.__fullOn()))return;const m=(typeof S!=='undefined'&&S.mode)||'idle';
     g.rotation.y+=m==='thinking'?.012:.0025;ringM.rotation.z+=.004;const c={idle:0x3fd2ff,listening:0xff5a6a,thinking:0xffb547,speaking:0x46f0a6}[m]||0x3fd2ff;a.material.uniforms.c.value.setHex(c);ringM.material.color.setHex(c);
     const s=m==='speaking'?1+.03*Math.sin(performance.now()/90):1;g.scale.setScalar(s);r.render(sc,cam)};loop();
   return{stop(){alive=false;r.dispose();r.domElement.remove()}}}

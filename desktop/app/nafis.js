@@ -35,12 +35,14 @@ function boot(){
 function orb(cv){
   const ctx=cv.getContext('2d');const N=MOB?420:620;const pts=[];const ga=Math.PI*(3-Math.sqrt(5));
   for(let i=0;i<N;i++){const y=1-(i/(N-1))*2,r=Math.sqrt(1-y*y),t=ga*i;pts.push([Math.cos(t)*r,y,Math.sin(t)*r,Math.random()])}
+  // to'liq ekranli oyna (Orbital, Laboratoriya, Koinot…) ochiq bo'lsa bosh ekran animatsiyalari chizilmaydi — telefon yengil ishlaydi
+  if(!window.__fullOn){let fc=0,fv=false;window.__fullOn=()=>{const n=performance.now();if(n-fc>400){fc=n;fv=!!document.querySelector('.nfFull.on,#oqiFrame')}return fv}}
   let rot=0,amp=0,lv=0;const dpr=Math.min(2,window.devicePixelRatio||1);
   function size(){const w=cv.clientWidth||200;cv.width=w*dpr;cv.height=w*dpr}size();new ResizeObserver(size).observe(cv);
   let skip=0;
   function frame(t){
     // tejamkor: ko'rinmasa chizmaydi, yig'ilganda 2 kadrda 1 marta
-    if(document.hidden||!cv.offsetParent||(cv.closest('.compact')&&(skip++%2))){requestAnimationFrame(frame);return}
+    if(document.hidden||!cv.offsetParent||(window.__fullOn&&window.__fullOn())||(cv.closest('.compact')&&(skip++%2))){requestAnimationFrame(frame);return}
     const m=(ST()&&ST().mode)||'idle';let c='63,210,255';try{c=colors[m]||c}catch(e){}
     const tgt=m==='speaking'?1:m==='listening'?.75:m==='thinking'?.45:.12;amp+=(tgt-amp)*.06;
     lv=amp*(.55+.45*Math.sin(t/(m==='speaking'?110:260)));

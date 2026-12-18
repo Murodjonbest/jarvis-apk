@@ -55,7 +55,7 @@ function bodyBuild(){if($('nfB'))return;
   el.addEventListener('click',e=>{const b=e.target.closest('[data-b]');if(b&&b.dataset.b.startsWith('h:')){bodyClose();if(window.nafisHolo)window.nafisHolo.open({model:b.dataset.b.slice(2)});return}if(b)bAct(b.dataset.b,b);const o=e.target.closest('[data-o]');if(o)sel(o.dataset.o)});
   $('bList').innerHTML=Object.entries(ORG).map(([k,o])=>`<button data-o="${k}" style="--c:#${o.c.toString(16).padStart(6,'0')}"><i></i><b>${E(o.n)}</b><small>${E(o.s)}</small></button>`).join('');
   lvl();vit();init3()}
-function init3(){const host=$('bCv');const r=new THREE.WebGLRenderer({antialias:true,alpha:true});r.setPixelRatio(Math.min(2,devicePixelRatio||1));host.appendChild(r.domElement);
+function init3(){const host=$('bCv');const r=new THREE.WebGLRenderer({antialias:true,alpha:true,powerPreference:'high-performance'});r.setPixelRatio(Math.min((matchMedia('(pointer:coarse)').matches||innerWidth<760)?1.4:2,devicePixelRatio||1));host.appendChild(r.domElement);
   const sc=new THREE.Scene(),cam=new THREE.PerspectiveCamera(34,1,.01,50);cam.position.set(0,1.0,2.55);
   const ctl=new OrbitControls(cam,r.domElement);ctl.target.set(0,.93,0);ctl.enableDamping=true;ctl.autoRotate=true;ctl.autoRotateSpeed=1.1;ctl.minDistance=.6;ctl.maxDistance=5;
   const holo=new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,uniforms:{c:{value:new THREE.Color(0x37e6ff)},k:{value:1},t:{value:0},pat:{value:0},fill:{value:-1},wc:{value:new THREE.Color(0x2f8cff)}},

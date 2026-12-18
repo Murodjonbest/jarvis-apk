@@ -323,7 +323,7 @@
         if (b.dataset.busy) return; b.dataset.busy = '1'; b.style.opacity = '.55'; try { await Promise.race([psAct(k, b, e), new Promise(r => setTimeout(r, 8000))]); } catch (er) { toast('⚠ ' + (er && er.message || er), 'SOZLAMA'); } finally { delete b.dataset.busy; b.style.opacity = ''; }
       });
       async function psAct(k, b, e) {
-        if (k === 'acc') await P.openSetting({ which: 'accDetail' });
+        if (k === 'acc') { const r = await P.openSetting({ which: 'accDetail' }); if (r && r.error) throw new Error(r.error); toast("Ochilgan ro'yxatdan «JARVIS»ni toping va yoqing (Honor: «Yuklab olingan ilovalar» bo'limida). «Cheklangan sozlama» chiqsa — pastdagi sariq yo'riqnomani bajaring.", 'RUXSAT'); }
         if (k === 'files' && FP) await FP.requestAll();
         if (k === 'hc' && HP) { const h = await HP.status().catch(() => ({})); if (!h.available) await HP.open(); else { await HP.request(); setTimeout(fill, 800); } }
         if (k === 'wmic' && WP) { await WP.start().catch(() => {}); setTimeout(fill, 1500); }

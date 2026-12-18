@@ -95,7 +95,13 @@ public class PhonePlugin extends Plugin {
                 case "write": i = new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:" + ctx().getPackageName())); break;
                 default: i = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
             }
-            start(i); call.resolve(ok());
+            try { start(i); call.resolve(ok()); }
+            catch (Exception first) { // masalan Android 15: ACCESSIBILITY_DETAILS faqat tizimga ruxsat — umumiy sahifani ochamiz
+                Intent f = "notifications".equals(w) || "notifListener".equals(w) ? new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")
+                         : ("app".equals(w) || "write".equals(w)) ? new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx().getPackageName()))
+                         : new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
+                try { start(f); call.resolve(ok().put("fallback", true)); } catch (Exception second) { start(new Intent(Settings.ACTION_SETTINGS)); call.resolve(ok().put("fallback", true)); }
+            }
         } catch (Exception e) { call.resolve(err(e.getMessage())); }
     }
 

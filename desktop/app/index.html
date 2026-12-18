@@ -2598,6 +2598,18 @@ img.onload=()=>{const tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tex);g
 #arcFx{position:fixed;inset:0;z-index:59;display:none;background:#01050b;overflow:hidden;cursor:pointer;-webkit-tap-highlight-color:transparent}
 #arcFx.on{display:block;animation:arcIn .35s ease-out}
 @keyframes arcIn{from{opacity:0;transform:scale(1.04)}to{opacity:1;transform:none}}
+/* ixcham (fon) rejim: «Jarvis» deganda pastda kichik suzuvchi panel — orqadagi ekran ochiq qoladi */
+#arcFx.mini{inset:auto;left:50%;right:auto;top:auto;bottom:calc(env(safe-area-inset-bottom) + 78px);transform:translateX(-50%);width:min(94vw,440px);height:104px;border-radius:28px;background:linear-gradient(135deg,rgba(6,22,38,.86),rgba(3,10,20,.9));-webkit-backdrop-filter:blur(16px) saturate(1.3);backdrop-filter:blur(16px) saturate(1.3);border:1px solid rgba(139,233,255,.32);box-shadow:0 14px 40px rgba(0,0,0,.55),0 0 24px rgba(63,210,255,.18),inset 0 1px 0 rgba(255,255,255,.06)}
+#arcFx.mini.on{animation:arcMini .32s cubic-bezier(.2,.9,.25,1.2)}
+@keyframes arcMini{from{opacity:0;transform:translate(-50%,40px) scale(.92)}to{opacity:1;transform:translate(-50%,0)}}
+#arcFx.mini canvas{inset:auto;left:2px;top:2px;width:100px;height:100px}
+#arcFx.mini .arcTop,#arcFx.mini .arcOpt{display:none}
+#arcFx.mini .arcSt{top:20px;left:108px;right:46px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:700 11.5px Orbitron,sans-serif;letter-spacing:.3em;padding-left:0}
+#arcFx.mini .arcAg{top:auto;bottom:12px;left:108px;right:12px;text-align:left;font-size:11.5px}
+#arcFx.mini .arcSub{top:42px;bottom:auto;left:108px;right:14px;text-align:left;font:600 15.5px/1.3 Rajdhani,sans-serif;max-height:44px;text-shadow:none;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+#arcFx.mini .arcSub:empty::before{content:'«Jarvis, …» deb gapiring';color:rgba(160,205,230,.55);font-weight:500}
+#arcFx.mini .arcX{top:10px;right:10px;width:30px;height:30px;border-radius:15px;font-size:13px}
+
 #arcFx canvas{position:absolute;inset:0;width:100%;height:100%}
 #arcFx .arcTop{position:absolute;top:calc(env(safe-area-inset-top) + 26px);left:0;right:0;text-align:center;font:700 15px Orbitron,sans-serif;letter-spacing:.9em;padding-left:.9em;color:rgba(190,235,255,.85);text-shadow:0 0 14px rgba(63,210,255,.8)}
 #arcFx .arcTop small{display:block;margin-top:8px;font:500 11px Rajdhani,sans-serif;letter-spacing:.35em;color:rgba(150,200,230,.55)}
@@ -2667,7 +2679,8 @@ const STRANDS=Array.from({length:18},(_,i)=>{const th=rnd()*Math.PI*2,ph=Math.ac
   const v=[n[1]*u[2]-n[2]*u[1],n[2]*u[0]-n[0]*u[2],n[0]*u[1]-n[1]*u[0]];
   return{u,v,r:.78+rnd()*.3,len:1.1+rnd()*2.4,sp:(rnd()<.5?-1:1)*(.35+rnd()*.9),a0:rnd()*7,w:1+rnd()*1.6,wob:rnd()*7}});
 const BLOBS=Array.from({length:5},()=>({x:rnd(),y:rnd(),r:.35+rnd()*.4,sx:(rnd()-.5)*.05,sy:(rnd()-.5)*.05,p:rnd()*7}));
-function fit(){const d=Math.min(devicePixelRatio||1,1.5);FC.width=Math.round(innerWidth*d);FC.height=Math.round(innerHeight*d);fx.setTransform(d,0,0,d,0,0)}
+const arcDim=()=>ARC.mini?[FC.clientWidth||100,FC.clientHeight||100]:[innerWidth,innerHeight];
+function fit(){const d=Math.min(devicePixelRatio||1,ARC.mini?2:1.5);const[w,h]=arcDim();FC.width=Math.round(w*d);FC.height=Math.round(h*d);fx.setTransform(d,0,0,d,0,0)}
 function bolt(W,H,R,cxp,cyp){ // shar atrofidan chetga qarab chaqmoq
   const a=rnd()*Math.PI*2,r0=R*(1.05+rnd()*.5),r1=Math.max(W,H)*(.45+rnd()*.4);
   let pts=[[cxp+Math.cos(a)*r0,cyp+Math.sin(a)*r0],[cxp+Math.cos(a+(rnd()-.5)*.6)*r1,cyp+Math.sin(a+(rnd()-.5)*.6)*r1]];
@@ -2676,16 +2689,16 @@ function bolt(W,H,R,cxp,cyp){ // shar atrofidan chetga qarab chaqmoq
   return{pts,life:1,dec:.06+rnd()*.06,w:.6+rnd()*1.4}}
 function arcFrame(now){
   if(!ARC.on)return;ARC.raf=requestAnimationFrame(arcFrame);
-  const t=(now-ARC.t0)/1000,Wd=innerWidth,H=innerHeight,cxp=Wd/2,cyp=H*.47,R=Math.min(Wd,H)*(H<Wd?.2:.25);
+  const MI=ARC.mini,[Wd,H]=arcDim(),t=(now-ARC.t0)/1000,cxp=Wd/2,cyp=MI?H/2:H*.47,R=MI?Math.min(Wd,H)*.25:Math.min(Wd,H)*(H<Wd?.2:.25);
   const tc=MODE_COL[S.mode]||MODE_COL.idle;for(let i=0;i<3;i++)ARC.col[i]+=(tc[i]-ARC.col[i])*.06;const C=ARC.col.map(Math.round).join(',');
   const tl=S.mode==='speaking'?1:S.mode==='thinking'?.65:S.mode==='listening'?.55:.2;ARC.lvl+=(tl-ARC.lvl)*.05;const L=ARC.lvl;
   // fon: chuqur ko'k plazma
-  fx.globalCompositeOperation='source-over';fx.fillStyle='#01050b';fx.fillRect(0,0,Wd,H);
+  fx.globalCompositeOperation='source-over';if(MI)fx.clearRect(0,0,Wd,H);else{fx.fillStyle='#01050b';fx.fillRect(0,0,Wd,H)}
   fx.globalCompositeOperation='lighter';
-  BLOBS.forEach((b,i)=>{const x=(b.x+Math.sin(t*.13+b.p)*.18)*Wd,y=(b.y+Math.cos(t*.11+b.p)*.18)*H,r=b.r*Math.max(Wd,H);
+  if(!MI)BLOBS.forEach((b,i)=>{const x=(b.x+Math.sin(t*.13+b.p)*.18)*Wd,y=(b.y+Math.cos(t*.11+b.p)*.18)*H,r=b.r*Math.max(Wd,H);
     const g=fx.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,`rgba(${i%2?'20,70,170':C},${.10+.05*L})`);g.addColorStop(1,'rgba(0,0,0,0)');fx.fillStyle=g;fx.fillRect(0,0,Wd,H)});
   // chaqmoqlar
-  if(now-ARC.boltAt>(140-90*L)){ARC.boltAt=now;const n=1+Math.floor(L*3);for(let i=0;i<n&&ARC.bolts.length<9;i++)ARC.bolts.push(bolt(Wd,H,R,cxp,cyp))}
+  if(!MI&&now-ARC.boltAt>(140-90*L)){ARC.boltAt=now;const n=1+Math.floor(L*3);for(let i=0;i<n&&ARC.bolts.length<9;i++)ARC.bolts.push(bolt(Wd,H,R,cxp,cyp))}
   ARC.bolts=ARC.bolts.filter(b=>(b.life-=b.dec)>0);
   ARC.bolts.forEach(b=>{fx.beginPath();b.pts.forEach((p,i)=>i?fx.lineTo(p[0],p[1]):fx.moveTo(p[0],p[1]));
     fx.strokeStyle=`rgba(80,150,255,${.10*b.life})`;fx.lineWidth=b.w*7;fx.stroke();fx.strokeStyle=`rgba(190,225,255,${.55*b.life})`;fx.lineWidth=b.w;fx.stroke()});
@@ -2725,7 +2738,7 @@ function arcFrame(now){
   // bo'sh qolsa yopiladi
   const idle=S.mode==='idle'&&!S.busy&&!W.await;if(!idle)ARC.idleAt=0;else{if(!ARC.idleAt)ARC.idleAt=now;else if(now-ARC.idleAt>2600)arcClose()}}
 function arcOpen(force){if(!force&&!arcEnabled())return;if($('modal').classList.contains('on'))return;
-  if(!ARC.on){ARC.on=true;ARC.t0=performance.now();ARC.idleAt=0;fit();FX.classList.add('on');ARC.raf=requestAnimationFrame(arcFrame)}else ARC.idleAt=0}
+  if(!ARC.on){ARC.on=true;ARC.mini=localStorage.getItem('jarvis_arc_full')!=='1';FX.classList.toggle('mini',ARC.mini);ARC.t0=performance.now();ARC.idleAt=0;FX.classList.add('on');fit();ARC.raf=requestAnimationFrame(arcFrame)}else ARC.idleAt=0}
 function arcClose(){if(!ARC.on)return;ARC.on=false;cancelAnimationFrame(ARC.raf);FX.classList.remove('on')}
 window.jarvisArc={open:()=>arcOpen(true),close:arcClose,get on(){return ARC.on}};
 addEventListener('resize',()=>{if(ARC.on)fit()});
@@ -2877,6 +2890,8 @@ const _vc=voiceControl;voiceControl=function(t){
   if(/^(konnektor|ulanish|integratsiya)(lar)?(ni)?( och| ko'rsat)?$/.test(l)){addMsg('u',t);$('inp').value='';openApp('connections');addMsg('j','🔗 Ulanishlar ochildi, ser.');return true}
   if(/^(sozlama(lar)?(ni)? och|sozlamalar|modellar(ni)? och)$/.test(l)&&window.openModelSettings){addMsg('u',t);$('inp').value='';window.openModelSettings();return true}
   if(/^animatsiya(ni)? (o'chir|yopish|kerak emas)$/.test(l)){LSs('jarvis_arc','0');arcClose();return done('Chaqiruv animatsiyasi o\'chirildi, ser.')}
+  if(/^(katta|to.?liq) (ekran|oyna|animatsiya)/.test(l)){LSs('jarvis_arc_full','1');return done('Endi chaqirganingizda katta ekran ochiladi, ser.')}
+  if(/^(ixcham|kichik) (oyna|panel|ekran|rejim)/.test(l)){LSs('jarvis_arc_full','0');return done('Xo\'p, ser — endi ekran pastida ixcham panel bo\'ladi.')}
   if(/^animatsiya(ni)? (yoq|ko'rsat|och)$/.test(l)){LSs('jarvis_arc','1');addMsg('u',t);$('inp').value='';arcOpen(true);return true}
   if((m=l.match(/^shahr?im\s+([a-z'ʻ\- а-яё]+?)(?:\s+(?:shahri|da yashayman))?$/))){const c=t.slice(t.toLowerCase().lastIndexOf(m[1].split(' ')[0])).replace(/\s+(shahri|da yashayman)$/i,'').trim();LSs('jarvis_city',c.charAt(0).toUpperCase()+c.slice(1));return done(`Endi ob-havoni ${c} bo'yicha aytaman, ser.`)}
   return _vc.apply(this,arguments)};
