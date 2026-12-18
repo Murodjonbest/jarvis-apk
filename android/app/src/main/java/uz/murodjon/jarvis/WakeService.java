@@ -29,6 +29,7 @@ public class WakeService extends Service implements RecognitionListener {
     static volatile boolean running = false;
     static volatile boolean appVisible = false;
     static volatile boolean busy = false;
+    static volatile long busyAt = 0, heardAt = 0;
     static volatile String lastError = "";
     static volatile long lastHit = 0;
     static volatile String lastHeard = "";
@@ -49,6 +50,7 @@ public class WakeService extends Service implements RecognitionListener {
         cpu = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "jarvis:wake");
         cpu.setReferenceCounted(false);
         cpu.acquire();
+        main.postDelayed(watchdog, 20000);
         StorageService.unpack(this, "vosk-model", "model", m -> {
             model = m;
             startListening();
@@ -86,6 +88,33 @@ public class WakeService extends Service implements RecognitionListener {
         } catch (Exception e) { lastError = "Fon xizmati ochilmadi (ilovani bir marta oching): " + e.getMessage(); Log.e(TAG, lastError); }
     }
 
+    /** Har 20 soniyada: "band" holatida qotib qolgan bo'lsa — bo'shatamiz; tinglash to'xtagan bo'lsa — qayta yoqamiz. */
+    private final Runnable watchdog = new Runnable() { @Override public void run() {
+        try {
+            long now = System.currentTimeMillis();
+            if (busy && cmdRec == null && now - busyAt > 45000) { busy = false; Log.w(TAG, "busy qotib qolgan — bo'shatildi"); if (speech != null) speech.setPause(false); }
+            if (!busy && model != null && speech == null) startListening();
+            if (cpu != null && !cpu.isHeld()) cpu.acquire();
+        } catch (Exception ignored) {}
+        main.postDelayed(this, 20000);
+    } };
+
+    private long notAt = 0;
+    /** Bildirishnomada holat: nima eshitildi — "Jarvis" ishlayotganini ko'rish uchun. */
+    private void status(String line) {
+        long now = System.currentTimeMillis(); if (now - notAt < 2500) return; notAt = now;
+        try {
+            Intent open = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            PendingIntent pi = PendingIntent.getActivity(this, 1, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+            Intent stop = new Intent(this, WakeService.class).setAction("STOP");
+            PendingIntent ps = PendingIntent.getService(this, 2, stop, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+            Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CH) : new Notification.Builder(this);
+            b.setContentTitle("JARVIS tinglayapti").setContentText(line).setSmallIcon(R.mipmap.ic_launcher).setOngoing(true).setOnlyAlertOnce(true)
+                .setContentIntent(pi).addAction(new Notification.Action.Builder(null, "To'xtatish", ps).build());
+            ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).notify(77, b.build());
+        } catch (Exception ignored) {}
+    }
+
     private void startListening() {
         try {
             if (speech != null) { speech.stop(); speech.shutdown(); }
@@ -110,7 +139,7 @@ public class WakeService extends Service implements RecognitionListener {
 
     /** Ilova o'zi mikrofonni ishlatayotganda (buyruq yozib olish) — vaqtincha to'xtaymiz. */
     static void setBusy(boolean b) {
-        busy = b;
+        busy = b; busyAt = System.currentTimeMillis();
         WakeService s = self;
         if (s != null && s.speech != null) {
             try { s.speech.setPause(b); } catch (Exception ignored) {}
@@ -122,7 +151,9 @@ public class WakeService extends Service implements RecognitionListener {
             String t = new JSONObject(json).optString(field, "").trim();
             if (!t.isEmpty() && !"partial".equals(field)) lastHeard = t + " (" + new java.text.SimpleDateFormat("HH:mm:ss").format(new java.util.Date()) + ")";
             // soxta ishga tushishni kamaytirish: oraliq natijada faqat aniq "jarvis", yakuniyda — tarkibida bo'lsa
-            if ("partial".equals(field) ? (t.equals("jarvis") || t.equals("hey jarvis") || t.equals("jervis")) : (t.contains("jarvis") || t.contains("jervis"))) hit();
+            boolean j = "partial".equals(field) ? t.matches("^(hey )?(jarvis|jervis)( \\[unk\\])*$") || t.startsWith("jarvis ") || t.startsWith("jervis ") : (t.contains("jarvis") || t.contains("jervis"));
+            if (!"partial".equals(field) && !t.isEmpty()) { heardAt = System.currentTimeMillis(); status(j ? "✓ «Jarvis» eshitildi — buyruqni ayting" : "«Jarvis» deng — eshitib turibman (" + new java.text.SimpleDateFormat("HH:mm").format(new java.util.Date()) + ")"); }
+            if (j) hit();
         } catch (Exception ignored) {}
     }
 
@@ -175,6 +206,7 @@ public class WakeService extends Service implements RecognitionListener {
                 });
                 cmdRec.startListening(it);
                 main.postDelayed(() -> { if (cmdRec != null && busy) { try { cmdRec.stopListening(); } catch (Exception ignored) {} } }, 12000);
+                main.postDelayed(() -> { if (cmdRec != null && busy) finishCmd(null); }, 16000);
             } catch (Exception e) { Log.e(TAG, "cmd: " + e.getMessage()); finishCmd(null); }
         }, 250);
     }
@@ -240,7 +272,7 @@ public class WakeService extends Service implements RecognitionListener {
 
     @Override
     public void onDestroy() {
-        running = false; ready = false;
+        running = false; ready = false; main.removeCallbacksAndMessages(null);
         self = null;
         try { if (speech != null) { speech.stop(); speech.shutdown(); } } catch (Exception ignored) {}
         try { if (cpu != null && cpu.isHeld()) cpu.release(); } catch (Exception ignored) {}

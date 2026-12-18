@@ -213,6 +213,11 @@
   // xizmat ishlayotganda WebView o'zi alohida tinglamaydi (mikrofon va internet limiti tejaladi)
   setInterval(async () => { const st = await wst(); if (st && st.running && typeof W !== 'undefined' && W.on && !W.await && typeof wakeOff === 'function') { wakeOff(); } }, 5000);
   // doim tayyor: fon xizmati o'zi yoqiladi (o'chirib qo'ymagan bo'lsangiz)
+  // ilova fonga o'tsa — mikrofon "band" belgisini bo'shatamiz (aks holda xizmat "Jarvis"ni eshitmay qoladi); qaytsa — xizmat ishlayotganini tekshiramiz
+  document.addEventListener('visibilitychange', () => { if (!WakeP) return; if (document.hidden) { try { WakeP.setBusy({ busy: false }); } catch (e) {} } else setTimeout(ensureWake, 1200); });
+  async function ensureWake() { if (!WakeP) return; let off = false; try { off = localStorage.getItem('jn_wake_auto') === '0'; } catch (e) {}
+    const st = await wst(); if (st && !st.running && !off && st.mic) { try { await WakeP.start(); } catch (e) {} drawWake(); } }
+  setInterval(ensureWake, 60000);
   setTimeout(async () => { if (!WakeP) return; let off = false; try { off = localStorage.getItem('jn_wake_auto') === '0'; } catch (e) {}
     const st = await wst(); if (st && !st.running && !off) {
       let first = false; try { first = !localStorage.getItem('jn_wake_asked'); localStorage.setItem('jn_wake_asked', '1'); } catch (e) {}
