@@ -120,7 +120,7 @@ public class UzTtsPlugin extends Plugin {
             Intent i;
             if ("settings".equals(w)) i = new Intent("com.android.settings.TTS_SETTINGS");
             else if ("rhvoice".equals(w)) { i = getContext().getPackageManager().getLaunchIntentForPackage(RH); if (i == null) i = new Intent(Intent.ACTION_VIEW, Uri.parse("https://f-droid.org/packages/" + RH + "/")); }
-            else { i = new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + RH)); if (i.resolveActivity(getContext().getPackageManager()) == null) i = new Intent(Intent.ACTION_VIEW, Uri.parse("https://f-droid.org/packages/" + RH + "/")); }
+            else i = new Intent(Intent.ACTION_VIEW, Uri.parse("https://f-droid.org/packages/" + RH + "/")); // Honor/AppGallery'da yo'q — F-Droid sahifasi (APK yuklash)
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); getContext().startActivity(i); call.resolve(new JSObject().put("ok", true));
         } catch (Exception e) {
             try { Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse("https://f-droid.org/packages/" + RH + "/")); i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); getContext().startActivity(i); call.resolve(new JSObject().put("ok", true)); }

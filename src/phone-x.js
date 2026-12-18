@@ -399,7 +399,7 @@
   // Madina/Sardor yo'q — telefonning boshqa tildagi ovoziga tushib qoldi: bir marta tushuntirib, sozlashga yo'l ko'rsatamiz
   window.addEventListener('jarvis-voice-fallback', () => {
     try { if (Date.now() - (+localStorage.getItem('jarvis_vwarn') || 0) < 12 * 3600e3) return; localStorage.setItem('jarvis_vwarn', String(Date.now())); } catch (e) { return; }
-    const m = msg('j', "🗣 Ser, hozir telefonning o'z ovozida gapiryapman — shuning uchun talaffuz ruscha chiqadi. Madina yoki Sardor ovozida gapirishim uchun bir marta bepul Microsoft (Azure) kalitini kiriting. Yoki vaqtincha o'zbekcha RHVoice ovozini o'rnating.");
+    const m = msg('j', "🗣 Ser, telefonda o'zbekcha ovoz o'rnatilmagan — ruscha talaffuz bilan buzib gapirmaslik uchun hozircha javoblarni faqat yozuvda beraman. Ovoz uchun: 1) bepul RHVoice ilovasini o'rnating va unda «Uzbek» ovozini yuklang (internetsiz, sof o'zbekcha); yoki 2) Madina/Sardor uchun Microsoft (Azure) kalitini kiriting.");
     try { const b = document.createElement('button'); b.textContent = '🗣 Ovozni sozlash'; b.style.cssText = 'margin-top:8px;background:rgba(63,210,255,.2);border:1px solid #3fd2ff;color:#fff;border-radius:10px;padding:7px 12px;font:600 13px system-ui';
       b.onclick = () => { try { window.phoneSetup && window.phoneSetup(); setTimeout(() => { const v = document.querySelector('#phSet [data-src]'); v && v.scrollIntoView({ block: 'center' }); }, 600); } catch (e) {} };
       (m && m.appendChild ? m : document.querySelector('.msg.j:last-of-type') || document.body).appendChild(b); } catch (e) {}

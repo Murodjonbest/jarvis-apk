@@ -112,7 +112,7 @@
     // gap ichidagi pauzalar (1,4 s gacha) gapni bo'lmaydi, past ovoz kuchaytiriladi, 16 kHz WAV yuboriladi.
     const L={partial:[],final:[],state:[]};let st='idle',stream=null,ctx=null,proc=null,src=null,raf=0,speaking=false,silentSince=0,speechStart=0,lastFinal=0,noise=0.006,startedAt=0,busy=Promise.resolve();
     let SR=48000,pre=[],preLen=0,seg=[],segLen=0,voiced=0;
-    const PRE_S=0.6,SIL_MS=800,MAX_S=45,MIN_VOICED_S=0.3;
+    const PRE_S=0.6,SIL_MS=800,MAX_S=45,MIN_VOICED_S=0.45;
     const emit=(k,v)=>L[k].forEach(f=>{try{f(v)}catch(e){}});
     const setState=(s,reason)=>{st=s;emit('state',{state:s,reason})};
     function showErr(m){try{if(typeof showToast==='function')showToast(m,'MIKROFON')}catch(e){}}
@@ -125,6 +125,7 @@
       for(let i=0;i<pcm.length;i++){const v=Math.max(-1,Math.min(1,pcm[i]*g));wav.setInt16(44+i*2,v<0?v*32768:v*32767,true)}return wav.buffer}
     async function send(chunks,len,vo){
       if(vo<MIN_VOICED_S*SR){emit('partial',{text:''});return}
+      if(typeof S!=='undefined'&&S&&S.mode==='speaking'){emit('partial',{text:''});return}
       const pcm=to16k(chunks,len);const buf=wavOf(pcm);const blob=new Blob([buf],{type:'audio/wav'});
       if(typeof W!=='undefined'&&W&&W.on&&window.voiceCheck&&!(await window.voiceCheck(blob))){emit('partial',{text:''});return}
       // tejamkor tinglash: "Jarvis" kutilayotganda avval qurilmaning o'zida (internetsiz) tekshiramiz
@@ -357,6 +358,8 @@
   function play(buf,rate){return new Promise(res=>{const s=T.ctx.createBufferSource();s.buffer=buf;s.playbackRate.value=rate||1;s.connect(window.jvOut(T.ctx));s.onended=res;T.src=s;s.start()})}
   function winSpeak(text){return new Promise(res=>{if(!('speechSynthesis' in window))return res();const u=new SpeechSynthesisUtterance(text);
     const vs=speechSynthesis.getVoices();const uzv=vs.find(v=>/^uz/i.test(v.lang));const ruv=vs.find(v=>/^ru/i.test(v.lang));
+    // o'zbekcha ovoz yo'q bo'lsa — ruscha talaffuz bilan gapirmaymiz (foydalanuvchi so'rovi); javob yozuvda ko'rinadi
+    if(!uzv&&localStorage.getItem('jarvis_ru_voice')!=='1'){try{window.dispatchEvent(new CustomEvent('jarvis-voice-fallback'))}catch(e){}return res()}
     u.voice=uzv||ruv||vs.find(v=>/^(kk|tr)/i.test(v.lang))||null;if(!uzv&&ruv&&typeof window.uzToCyr==='function'){try{u.text=window.uzToCyr(text,true)}catch(e){}}if(u.voice)u.lang=u.voice.lang;u.rate=T.rate;u.onend=u.onerror=res;speechSynthesis.speak(u);setTimeout(res,Math.min(120000,text.length*95/T.rate+3000))})}
   // birinchi bo'lak qisqa (1 gap) — ovoz darhol boshlanadi; qolganlari u gapirib turganda tayyorlanadi
   function parts(text){const out=[];let cur='';(text.match(/[^.!?…]+[.!?…]*\s*/g)||[text]).forEach(p=>{const lim=out.length?450:150;if((cur+p).length>lim&&cur){out.push(cur);cur=''}cur+=p});if(cur.trim())out.push(cur);return out}
