@@ -72,9 +72,10 @@
   // yozib olib internetga yuborish yo'q. Mavjud bo'lmasa — yozib olib Gemini/Groq'ga yuborish (makeDictation).
   // tanilgan matnni adabiy o'zbekchaga tuzatish (fon "Jarvis" kutish shovqinini emas — faqat haqiqiy buyruqni)
   async function fixFinal(t){try{if(!N.fixUz||!t)return t;const W0=(typeof W!=='undefined'&&W)?W:null;
-    if(W0&&W0.on&&!W0.await&&!/jarvis|jervis|жарвис|джарвис|jarvis/i.test(t))return t;if(localStorage.getItem('jarvis_stt_fix')==='0')return t;
+    if(W0&&W0.on&&!W0.await&&!/jarvis|jervis|жарвис|джарвис|jarvis/i.test(t))return t;if(localStorage.getItem('jarvis_stt_fix')==='0'||!navigator.onLine||Date.now()-(window.__sttNetFail||0)<300000)return t;
     const r=await Promise.race([N.fixUz(t),new Promise(z=>setTimeout(()=>z(null),3800))]);return r&&r.text?r.text:t}catch(e){return t}}
   window.jvFixUz=fixFinal;
+  window.addEventListener('online',()=>{window.__sttNetFail=0});
   const hasGemKey=()=>{try{const c=JSON.parse(localStorage.getItem('jn_cfg')||'{}');return (c.providers||[]).some(p=>p.id==='gemini'&&p.enabled!==false&&(p.hasKey||p.key))}catch(e){return false}};
   // telefonda: "aniq" — yozib olib Gemini taniydi (o'zbekchani yaxshi biladi), "tez" — Google'ning o'zi (darhol, lekin xatoliroq)
   const sttMode=()=>{try{const m=localStorage.getItem('jarvis_stt_mode')||'auto';return m==='auto'?(window.__gemOk?'aniq':'tez'):m}catch(e){return'tez'}};
@@ -96,12 +97,15 @@
     let natOk=null;async function canNat(){if(natOk!==null)return natOk;try{const a=await SP.available();natOk=!!(a&&a.available)}catch(e){natOk=false}return natOk}
     const api={
       async start(){if(on)return;
-        if(sttMode()!=='aniq'&&await canNat()){hook();mode='nat';want=true;on=true;
+        const offline=!navigator.onLine||Date.now()-(window.__sttNetFail||0)<300000;
+        if((sttMode()!=='aniq'||offline)&&await canNat()){hook();mode='nat';want=true;on=true;
           try{await SP.start({lang:lang(),silenceMs:800});try{N.wakeBusy&&N.wakeBusy(true)}catch(e){}emit('state',{state:'listening'});emit('partial',{text:''});return}
           catch(e){on=false;want=false;if(/not_granted/.test(String(e&&e.message||e))){natOk=null;try{await navigator.mediaDevices.getUserMedia({audio:true}).then(s=>s.getTracks().forEach(t=>t.stop()))}catch(er){throw err('not_granted','Mikrofonga ruxsat yo\'q')}return api.start()}natOk=false}}
         mode='rec';on=true;try{await rec.start()}catch(e){on=false;throw e}},
+      async netSwitch(){if(!on||mode!=='rec')return;try{await rec.stop()}catch(e){}on=false;try{await api.start()}catch(e){}},
       async stop(){if(!on)return;want=false;if(mode==='nat'){try{await SP.stop()}catch(e){}setTimeout(()=>{if(on){on=false;try{SP.cancel()}catch(e){}emit('state',{state:'idle',reason:'stopped'})}},2500);return}on=false;await rec.stop()},
       onPartial(f){L.partial.push(f)},onFinal(f){L.final.push(f)},onState(f){L.state.push(f)}};
+    window.__sttSwitch=()=>api.netSwitch();
     return api}
   function makeDictation(){
     // Mikrofon PCM'ini to'g'ridan-to'g'ri olamiz: gapdan 0,6 s oldingi ovoz ham saqlanadi (birinchi so'z kesilmaydi),
@@ -127,7 +131,11 @@
       if(typeof W!=='undefined'&&W&&W.on&&!W.await&&voskOn()){const hit=await voskHasWake(pcm);if(hit===false){emit('partial',{text:''});return}}
       emit('partial',{text:'🎙 tanilmoqda…'});
       const res=await N.stt(buf,'audio/wav');
-      if(res.error){emit('partial',{text:''});console.warn(res.error);showErr('Ovoz tanilmadi: '+String(res.error).slice(0,160));return}
+      if(res.error){emit('partial',{text:''});console.warn(res.error);
+        if(/resolve host|fetch failed|failed to fetch|network|timeout|timed out|internet|ENOTFOUND|ECONN|abort/i.test(String(res.error))){
+          window.__sttNetFail=Date.now();showErr("Internet yo'q yoki juda sekin — endi gapingizni telefonning o'zi taniydi. Qayta ayting, ser.");
+          setTimeout(()=>{try{window.__sttSwitch&&window.__sttSwitch()}catch(e){}},50);return}
+        showErr('Ovoz tanilmadi: '+String(res.error).slice(0,160));return}
       let t=(res.text||'').replace(/^[\s.]+|[\s]+$/g,'');if(t&&!/^(\.|продолжение следует|subtitles|thank you\.?|субтитры.*)$/i.test(t)){if(res.via!=='gemini'){emit('partial',{text:t+' ✎'});t=await fixFinal(t)}lastFinal=Date.now();emit('final',{text:t})}else emit('partial',{text:''})}
     function cut(){const c=seg,l=segLen,v=voiced;seg=[];segLen=0;voiced=0;speaking=false;silentSince=0;busy=busy.then(()=>send(c,l,v)).catch(e=>console.warn(e))}
     function onAudio(x){const f=new Float32Array(x);let s=0;for(let i=0;i<f.length;i++)s+=f[i]*f[i];const rms=Math.sqrt(s/f.length);const now=Date.now();
