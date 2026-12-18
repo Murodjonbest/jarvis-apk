@@ -396,6 +396,15 @@
     for (const c of L) { const n = String(c.name || '').trim(); const k = norm(n); if (n && !seen.has(k) && !/^\+?\d/.test(n)) { seen.add(k); out.push(n); } }
     localStorage.setItem('jarvis_stt_names', JSON.stringify(out.slice(0, 400))); } catch (e) {} }, 7000);
 
+  // Madina/Sardor yo'q — telefonning boshqa tildagi ovoziga tushib qoldi: bir marta tushuntirib, sozlashga yo'l ko'rsatamiz
+  window.addEventListener('jarvis-voice-fallback', () => {
+    try { if (Date.now() - (+localStorage.getItem('jarvis_vwarn') || 0) < 12 * 3600e3) return; localStorage.setItem('jarvis_vwarn', String(Date.now())); } catch (e) { return; }
+    const m = msg('j', "🗣 Ser, hozir telefonning o'z ovozida gapiryapman — shuning uchun talaffuz ruscha chiqadi. Madina yoki Sardor ovozida gapirishim uchun bir marta bepul Microsoft (Azure) kalitini kiriting. Yoki vaqtincha o'zbekcha RHVoice ovozini o'rnating.");
+    try { const b = document.createElement('button'); b.textContent = '🗣 Ovozni sozlash'; b.style.cssText = 'margin-top:8px;background:rgba(63,210,255,.2);border:1px solid #3fd2ff;color:#fff;border-radius:10px;padding:7px 12px;font:600 13px system-ui';
+      b.onclick = () => { try { window.phoneSetup && window.phoneSetup(); setTimeout(() => { const v = document.querySelector('#phSet [data-src]'); v && v.scrollIntoView({ block: 'center' }); }, 600); } catch (e) {} };
+      (m && m.appendChild ? m : document.querySelector('.msg.j:last-of-type') || document.body).appendChild(b); } catch (e) {}
+  });
+
   /* ================= 6. Tez ovozli buyruqlar ================= */
   const Q = "['ʻ’‘`]?";
   const done = (t, p) => { msg('u', t); try { $('inp').value = ''; } catch (e) {} p.then(m => { msg('j', m); say(m.replace(/\*\*/g, '')); }).catch(e => msg('j', 'Xato: ' + e.message)); return true; };

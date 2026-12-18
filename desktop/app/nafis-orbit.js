@@ -136,6 +136,7 @@ async function wikiInfo(p){try{let title=null,lang=null;
 function info(lat,lon,name){const el=$('oInfo');el.hidden=false;$('oLat').textContent=dms(lat,'N','S');$('oLon').textContent=dms(lon,'E','W');
   let place={name:name,full:''};
   el.innerHTML=`<b id="oPN">${E(name)}</b><small id="oPF" style="display:block;color:#9fd6ea;margin:2px 0 4px;font-size:12.5px">${name==='Tanlangan nuqta'?'joy aniqlanmoqda…':''}</small><div id="oPX" class="oPX"></div><span>${lat.toFixed(4)}, ${lon.toFixed(4)}</span><div><button data-i="sat" class="pri">🛰 Yaqinlashtirish</button><button data-i="about">Bu joy haqida</button><button data-i="wx">Ob-havo</button><button data-i="map">Google Maps</button><button data-i="x">✕</button></div>`;
+  el.classList.remove('mini','wikiAll');if(!el.dataset.tg){el.dataset.tg=1;el.addEventListener('click',ev=>{if(ev.target.closest('#oPN'))el.classList.toggle('mini');else if(ev.target.closest('.oWiki'))el.classList.toggle('wikiAll')})}
   if(name==='Tanlangan nuqta'){if($('oPN'))$('oPN').textContent='📍 Joy aniqlanmoqda…';
     placeName(lat,lon,10).then(async p=>{place=p;const tp=O.pins.find(q=>q.temp);if(tp)tp.label=p.name;if(!$('oPN'))return;
       $('oPN').textContent=p.name;$('oPF').textContent=p.full&&p.full!==p.name?p.full:'';

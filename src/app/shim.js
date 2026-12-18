@@ -386,7 +386,7 @@
       if(T.stopped){st('idle','viewer_stopped');return}
       if(await uzLocal(textL)){st('idle',T.stopped?'viewer_stopped':'completed');return}
       if(T.stopped){st('idle','viewer_stopped');return}
-      try{if(!T.stopped)await winSpeak(textL)
+      try{try{window.dispatchEvent(new CustomEvent('jarvis-voice-fallback'))}catch(e){}if(!T.stopped)await winSpeak(textL)
       }finally{st('idle',T.stopped?'viewer_stopped':'completed')}},
     add(arg){return tts.speak(arg)},
     stop(){T.stopped=true;try{UZ&&UZ.stop().catch(()=>{})}catch(e){}try{N.voiceStop&&N.voiceStop()}catch(e){}try{T.src&&T.src.stop()}catch(e){}try{speechSynthesis.cancel()}catch(e){}},
